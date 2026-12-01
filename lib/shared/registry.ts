@@ -1,28 +1,52 @@
-/** รายการ store ที่ API /api/store/[name] รู้จัก (ฝั่ง server) */
-import { gachaActions, gachaSeed, gachaView, type GachaCtx } from '@/lib/gacha/reducer';
-import { voteActions, voteSeed, type VoteCtx } from '@/lib/vote/reducer';
+/**
+ * รายการ store ที่ API /api/store/[name] รู้จัก (ฝั่ง server)
+ * event = ข้อมูลกลาง (รายชื่อ + การลงทะเบียน + host) · gacha/vote/wheel อ่าน event แบบอ่านอย่างเดียว (deps)
+ */
+import { eventActions, eventSeed, eventView, isHostOf, type HostAuth } from '@/lib/event/reducer';
+import type { EventState } from '@/lib/event/types';
+import { gachaActions, gachaHydrate, gachaPersist, gachaSeed, gachaView, type GachaCtx } from '@/lib/gacha/reducer';
+import { voteActions, voteHydrate, votePersist, voteSeed, type VoteCtx } from '@/lib/vote/reducer';
+import { wheelActions, wheelHydrate, wheelSeed, type WheelCtx } from '@/lib/wheel/reducer';
 import type { Out } from './result';
 
 type Ctx = { now: number } & Record<string, unknown>;
+export type Deps = { event?: EventState };
 export type StoreDef = {
-  seed: () => unknown;
+  seed: () => { v: number };
   actions: Record<string, (s: never, args: unknown[], ctx: never) => Out | Promise<Out>>;
-  view: (s: never) => unknown;
-  ctx: (raw: Record<string, unknown>, now: number) => Ctx;
+  /** store อื่นที่ต้องอ่านประกอบ (อ่านอย่างเดียว) */
+  deps?: (keyof Deps)[];
+  ctx: (raw: Record<string, unknown>, now: number, deps: Deps) => Ctx;
+  /** เติมข้อมูลที่คำนวณจาก deps ก่อนรัน action/ส่งให้หน้าเว็บ */
+  hydrate?: (s: never, deps: Deps) => void;
+  /** ตัดข้อมูลที่คำนวณได้ออกก่อนบันทึก */
+  persist?: (s: never) => unknown;
+  view: (s: never, deps: Deps) => unknown;
 };
 
 const obj = (x: unknown) => (x && typeof x === 'object' ? (x as Record<string, unknown>) : null);
+const hostOf = (raw: Record<string, unknown>): HostAuth => {
+  const h = obj(raw.host);
+  return h && typeof h.eventId === 'string' && typeof h.pin === 'string' ? { eventId: h.eventId, pin: h.pin } : null;
+};
+const isHost = (raw: Record<string, unknown>, deps: Deps) => !!deps.event && isHostOf(deps.event, hostOf(raw));
+const meOf = (raw: Record<string, unknown>) => (typeof raw.me === 'string' ? raw.me : null);
 
 export const stores: Record<string, StoreDef> = {
+  event: {
+    seed: eventSeed, actions: eventActions, view: eventView,
+    ctx: (raw, now) => ({ now, host: hostOf(raw) }),
+  },
   gacha: {
-    seed: gachaSeed, actions: gachaActions, view: gachaView,
-    ctx: (raw, now): GachaCtx => {
-      const h = obj(raw.host);
-      return { now, host: h && typeof h.roomId === 'string' && typeof h.pin === 'string' ? { roomId: h.roomId, pin: h.pin } : null };
-    },
+    seed: gachaSeed, actions: gachaActions, deps: ['event'], hydrate: gachaHydrate, persist: gachaPersist, view: gachaView,
+    ctx: (raw, now, deps): GachaCtx => ({ now, isHost: isHost(raw, deps), event: deps.event! }),
   },
   vote: {
-    seed: voteSeed, actions: voteActions, view: (s) => s,
-    ctx: (raw, now): VoteCtx => ({ now, me: typeof raw.me === 'string' ? raw.me : null }),
+    seed: voteSeed, actions: voteActions, deps: ['event'], hydrate: voteHydrate, persist: votePersist, view: (s) => s,
+    ctx: (raw, now, deps): VoteCtx => ({ now, me: meOf(raw), isHost: isHost(raw, deps) }),
+  },
+  wheel: {
+    seed: wheelSeed, actions: wheelActions, deps: ['event'], hydrate: wheelHydrate, view: (s) => s,
+    ctx: (raw, now, deps): WheelCtx => ({ now, isHost: isHost(raw, deps), event: deps.event! }),
   },
 };

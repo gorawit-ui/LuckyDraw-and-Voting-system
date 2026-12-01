@@ -1,32 +1,36 @@
 'use client';
 import Link from 'next/link';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import CapsuleAnim from '@/components/gacha/CapsuleAnim';
-import PersonPicker from '@/components/gacha/PersonPicker';
 import ConnBanner from '@/components/ConnBanner';
+import HostGate from '@/components/event/HostGate';
 import QrCode, { absUrl } from '@/components/QrCode';
 import Modal from '@/components/vote/Modal';
 import Toast from '@/components/vote/Toast';
 import type { Result } from '@/lib/mock/create-store';
-import { animPhase, displayName, isLucky, labelOf, LUCKY_MAX, LUCKY_MIN, MIN_MEMBERS, resultRows, verifyUrl } from '@/lib/gacha/logic';
+import { animPhase, displayName, labelOf, MIN_MEMBERS, resultRows, verifyUrl } from '@/lib/gacha/logic';
 import { gachaApi, useGacha } from '@/lib/gacha/mock-store';
-import type { Person, Room } from '@/lib/gacha/types';
+import type { Room } from '@/lib/gacha/types';
 import { useNow, useToast } from '@/lib/vote/hooks';
 
-const STEPS: [Room['status'], string][] = [['open', 'เปิดรับคนเข้าห้อง'], ['locked', 'ล็อกห้อง + สุ่ม'], ['drawn', 'สุ่มแล้ว']];
+const STEPS: [Room['status'], string][] = [['open', 'รอคนลงทะเบียน'], ['locked', 'ล็อกรายชื่อ + สุ่ม'], ['drawn', 'สุ่มแล้ว']];
 
 export default function GachaHost() {
-  const { ready, room, roster, isHost, hostPin, conn } = useGacha();
+  return <HostGate title="host จับฉลากของขวัญ"><Inner /></HostGate>;
+}
+
+function Inner() {
+  const { ready, room, hostPin, conn } = useGacha();
   const [toast, show] = useToast();
   const run = async (p: Result | Promise<Result>) => { const r = await p; if (r.ok) { if (r.msg) show(r.msg); } else show(r.error); return r; };
-  if (!ready) return <main className="container py-5 text-center text-cream"><div className="spinner-border" /></main>;
-  if (!room || !isHost) return <main className="container py-4" style={{ maxWidth: 620 }}><ConnBanner conn={conn} host /><Claim room={room} run={run} /><Toast msg={toast} /></main>;
+  if (!ready || !room) return <main className="container py-5 text-center text-cream"><div className="spinner-border" /></main>;
   return (
     <main className="container-xxl py-3 py-md-4">
       <ConnBanner conn={conn} host />
       <header className="d-flex flex-wrap align-items-center gap-2 mb-3">
-        <h1 className="display-pop mb-0 me-auto" style={{ fontSize: 'clamp(1.6rem, 5vw, 2.6rem)' }}>🎁 กาชาปอง · {room.id}</h1>
-        <span className="chip-pop" title="ใช้เปิดหน้า host บนเครื่องอื่น"><i className="bi bi-key-fill" />PIN {hostPin}</span>
+        <h1 className="display-pop mb-0 me-auto" style={{ fontSize: 'clamp(1.6rem, 5vw, 2.6rem)' }}>🎁 จับฉลาก · {room.id}</h1>
+        <span className="chip-pop" title="PIN ของงาน ใช้เข้าหน้า host ทุกเกม"><i className="bi bi-key-fill" />PIN {hostPin}</span>
+        <Link href="/checkin/host" className="btn btn-sm btn-pop btn-pop-cream"><i className="bi bi-person-lines-fill me-1" />ลงทะเบียน / ลงแทน</Link>
         <Link href="/lucky/gacha/stage" target="_blank" className="btn btn-sm btn-pop"><i className="bi bi-easel me-1" />เปิดจอเวที</Link>
       </header>
       <div className="card-pop p-3 mb-3">
@@ -37,43 +41,20 @@ export default function GachaHost() {
           })}
         </ol>
       </div>
-      {room.status === 'drawn' ? <Drawn room={room} run={run} /> : <Setup room={room} roster={roster} run={run} />}
+      {room.status === 'drawn' ? <Drawn room={room} run={run} /> : <Setup room={room} run={run} />}
       <Toast msg={toast} />
     </main>
-  );
-}
-
-// ---------- ยังไม่ได้เป็น host ----------
-function Claim({ room, run }: { room: Room | null; run: Run }) {
-  const [p, setP] = useState('');
-  return (
-    <div className="card-pop p-4">
-      <h1 className="h3"><i className="bi bi-sliders me-2" />host ตู้กาชาปอง</h1>
-      {room ? (
-        <>
-          <p>ห้อง <b>{room.id}</b> มี {room.members.length} คน ({room.status === 'drawn' ? 'สุ่มแล้ว' : room.status === 'locked' ? 'ล็อกแล้ว' : 'เปิดรับอยู่'})</p>
-          <form className="d-flex gap-2 mb-3" onSubmit={(e) => { e.preventDefault(); run(gachaApi.claimHost(p)); }}>
-            <input className="form-control" inputMode="numeric" placeholder="PIN 4 หลักของห้อง" value={p} onChange={(e) => setP(e.target.value)} />
-            <button type="submit" className="btn btn-pop text-nowrap">เข้าเป็น host</button>
-          </form>
-        </>
-      ) : <p>ยังไม่มีห้อง</p>}
-      <button type="button" className="btn btn-pop btn-pop-green btn-lg w-100" onClick={() => run(gachaApi.createRoom())}>
-        <i className="bi bi-plus-circle me-1" />เปิดห้องใหม่
-      </button>
-      <p className="small mt-3 mb-0"><i className="bi bi-cone-striped me-1" />โหมดทดสอบ: ยืนยัน host ด้วย PIN ของห้อง (ดูได้บนหน้า host ของเครื่องที่เปิดห้อง) · ของจริงจะใช้ Slack</p>
-    </div>
   );
 }
 
 type Run = (r: Result | Promise<Result>) => Promise<Result>;
 
 // ---------- เปิดรับ / ล็อก ----------
-function Setup({ room, roster, run }: { room: Room; roster: Person[]; run: Run }) {
+function Setup({ room, run }: { room: Room; run: Run }) {
   const [ask, setAsk] = useState(false);
   const [busy, setBusy] = useState(false);
   const open = room.status === 'open';
-  const joinUrl = absUrl('/lucky/gacha');
+  const joinUrl = absUrl('/checkin');
   const members = [...room.members].sort((a, b) => a.lucky - b.lucky);
   const doDraw = async () => { setBusy(true); const r = await run(gachaApi.draw()); setBusy(false); setAsk(false); if (r.ok) setTimeout(() => void gachaApi.sendSheet().then((x) => { if (!x.ok) void run(x); }), 300); };
   return (
@@ -81,31 +62,28 @@ function Setup({ room, roster, run }: { room: Room; roster: Person[]; run: Run }
       <div className="col-lg-8">
         <div className="card-pop p-3 p-md-4 mb-3">
           <div className="d-flex flex-wrap align-items-center gap-2 mb-2">
-            <h2 className="h4 mb-0 me-auto"><i className="bi bi-people-fill me-2" />ในห้อง <span className="badge text-bg-dark fs-6">{room.members.length} คน</span></h2>
-            {open && roster.length > 0 && <button type="button" className="btn btn-sm btn-pop btn-pop-cream" onClick={() => run(gachaApi.demoFill())}><i className="bi bi-robot me-1" />เติมคนตัวอย่าง (demo)</button>}
+            <h2 className="h4 mb-0 me-auto"><i className="bi bi-people-fill me-2" />{open ? 'ร่วมจับฉลาก (ทุกคนที่ลงทะเบียน)' : 'รายชื่อที่ล็อกไว้'} <span className="badge text-bg-dark fs-6">{room.members.length} คน</span></h2>
           </div>
           <div className="d-flex flex-wrap gap-2 mb-1 member-chips">
             {members.map((m) => (
               <span key={m.id} className="chip-pop" title={m.full || undefined}>
-                {m.by === 'host' && <i className="bi bi-pencil-fill small" title="host เพิ่มแทน" />}<b>({m.lucky})</b> {displayName(m)}
-                {open && <button type="button" className="btn-close btn-close-sm ms-1" style={{ fontSize: '.6rem' }} aria-label={`นำ ${displayName(m)} ออก`} onClick={() => run(gachaApi.hostRemove(m.id))} />}
+                {m.by === 'host' && <i className="bi bi-pencil-fill small" title="ทีม GM ลงแทน" />}<b>({m.lucky})</b> {displayName(m)}
               </span>
             ))}
-            {!room.members.length && <span className="opacity-75">ยังไม่มีคนเข้าห้อง — ให้ทุกคนหยิบการ์ด Lucky Number แล้วสแกน QR</span>}
+            {!room.members.length && <span className="opacity-75">ยังไม่มีคนลงทะเบียน — ให้ทุกคนหยิบการ์ด Lucky Number แล้วสแกน QR</span>}
           </div>
+          {open && <p className="small mt-2 mb-0"><i className="bi bi-info-circle me-1" />ลงแทนคนที่ส่งของขวัญมาแต่ไม่ได้มา ได้ที่ <Link href="/checkin/host">หน้าลงทะเบียน</Link></p>}
         </div>
-        {open && <HostAdd room={room} roster={roster} run={run} />}
-        {open && <RosterAdmin roster={roster} run={run} />}
       </div>
       <div className="col-lg-4">
         {open ? (
           <div className="card-pop p-3 p-md-4 text-center">
-            <h2 className="h5">ให้ทุกคนสแกนเข้าห้อง</h2>
+            <h2 className="h5">QR ลงทะเบียน (ลงแล้ว = อยู่ในห้องจับฉลาก)</h2>
             <QrCode text={joinUrl} size={200} className="mx-auto" />
             <p className="small mt-2 text-break">{joinUrl}</p>
-            <p className="small fw-semibold">สแกน → ค้นหาชื่อ → ใส่ Lucky Number → ยืนยัน</p>
+            <p className="small fw-semibold">ล็อกแล้ว คนที่มาลงทะเบียนทีหลังจะไม่ได้ร่วมรอบนี้</p>
             <button type="button" className="btn btn-pop btn-lg w-100" disabled={room.members.length < MIN_MEMBERS} onClick={() => run(gachaApi.lock())}>
-              <i className="bi bi-lock-fill me-1" />ล็อกห้องต่อหน้าทุกคน
+              <i className="bi bi-lock-fill me-1" />ล็อกรายชื่อต่อหน้าทุกคน
             </button>
             {room.members.length < MIN_MEMBERS && <div className="small mt-2">ต้องมีอย่างน้อย {MIN_MEMBERS} คน</div>}
           </div>
@@ -126,83 +104,6 @@ function Setup({ room, roster, run }: { room: Room; roster: Person[]; run: Run }
         <p>รายชื่อ <b>{room.members.length} คน</b> พร้อม Lucky Number</p>
         <p className="mb-0 small">กดแล้วทุกเครื่องจะเปิดแคปซูลพร้อมกัน (รวมถึงหน้านี้) — ไม่มีใครเห็นผลก่อน</p>
       </Modal>
-    </div>
-  );
-}
-
-/** ผู้จัดเพิ่มแทน: คนที่ฝากของขวัญมาแต่ไม่อยู่ / ไม่ถนัดมือถือ / ไม่มีชื่อในรายชื่อ */
-function HostAdd({ room, roster, run }: { room: Room; roster: Person[]; run: Run }) {
-  const [person, setPerson] = useState<Person | null>(null);
-  const [typed, setTyped] = useState('');
-  const [manual, setManual] = useState(roster.length === 0);
-  const [num, setNum] = useState('');
-  const [resetKey, setResetKey] = useState(0);
-  const taken = useMemo(() => new Set(room.members.map((m) => m.personId).filter((x): x is string => !!x)), [room.members]);
-  const used = new Set(room.members.map((m) => m.lucky));
-  const n = Number(num);
-  const pickFree = () => {
-    const free = Array.from({ length: LUCKY_MAX }, (_, i) => LUCKY_MAX - i).filter((x) => !used.has(x));
-    if (free.length) setNum(String(free[0]));
-  };
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault();
-    void run(gachaApi.hostAdd(manual ? null : person?.id ?? null, typed, isLucky(n) ? n : null)).then((r) => {
-      if (r.ok) { setPerson(null); setTyped(''); setNum(''); setResetKey((k) => k + 1); }
-    });
-  };
-  return (
-    <form className="card-pop p-3 p-md-4 mb-3" onSubmit={submit}>
-      <h2 className="h5"><i className="bi bi-person-plus me-2" />เพิ่มแทน <span className="fw-normal small">(คนที่ฝากของขวัญมา · ไม่ถนัดมือถือ)</span></h2>
-      <div className="row g-2 align-items-start">
-        <div className="col-md-8">
-          {manual
-            ? <input className="form-control form-control-lg" placeholder="พิมพ์ชื่อ เช่น ป้าแดง (Admin)" value={typed} onChange={(e) => setTyped(e.target.value)} maxLength={60} />
-            : <PersonPicker key={resetKey} roster={roster} taken={taken} value={person} onChange={setPerson} id="h-search" />}
-          {roster.length > 0 && (
-            <button type="button" className="btn btn-sm btn-link text-dark px-0" onClick={() => { setManual(!manual); setPerson(null); }}>
-              {manual ? 'เลือกจากรายชื่อพนักงาน' : 'ไม่มีในรายชื่อ? พิมพ์ชื่อเอง'}
-            </button>
-          )}
-        </div>
-        <div className="col-6 col-md-2">
-          <input className="form-control form-control-lg text-center fw-bold" inputMode="numeric" placeholder="เลข" aria-label={`Lucky Number ${LUCKY_MIN}–${LUCKY_MAX}`}
-            value={num} onChange={(e) => setNum(e.target.value.replace(/\D/g, '').slice(0, 3))} />
-          <button type="button" className="btn btn-sm btn-link text-dark px-0" onClick={pickFree}>ใช้เลขว่าง</button>
-        </div>
-        <div className="col-6 col-md-2">
-          <button type="submit" className="btn btn-pop btn-lg w-100" disabled={!(manual ? typed.trim() : person) || !isLucky(n)}>เพิ่ม</button>
-        </div>
-      </div>
-      <div className="form-text">หยิบการ์ดให้เขา 1 ใบแล้วใส่เลขนั้น (เก็บการ์ดไว้กับของขวัญ) หรือกด &quot;ใช้เลขว่าง&quot;</div>
-    </form>
-  );
-}
-
-/** หลังบ้าน: รายชื่อพนักงานให้ค้นหา (วางจาก Excel/Google Sheet) */
-function RosterAdmin({ roster, run }: { roster: Person[]; run: Run }) {
-  const [text, setText] = useState('');
-  const [openBox, setOpenBox] = useState(false);
-  return (
-    <div className="card-pop p-3 p-md-4">
-      <div className="d-flex flex-wrap align-items-center gap-2">
-        <h2 className="h5 mb-0 me-auto"><i className="bi bi-person-lines-fill me-2" />รายชื่อพนักงานให้ค้นหา <span className="badge text-bg-dark">{roster.length} คน</span></h2>
-        <button type="button" className="btn btn-sm btn-pop btn-pop-cream" onClick={() => setOpenBox(!openBox)}>{openBox ? 'ปิด' : 'แก้รายชื่อ'}</button>
-      </div>
-      {!roster.length && <p className="small mt-2 mb-0">ยังไม่มีรายชื่อ — ผู้เล่นจะพิมพ์ชื่อเองแทนการค้นหา</p>}
-      {openBox && (
-        <div className="mt-3">
-          <label htmlFor="roster" className="form-label small fw-bold">วางจาก Excel / Google Sheet: 3 คอลัมน์ <u>ชื่อ-สกุล · ชื่อเล่น · ทีม</u> (แถวละคน)</label>
-          <textarea id="roster" className="form-control mb-2" rows={6} placeholder={'ธนพล ใจดี\tเบนซ์\tGM\nปิยะพร แสงทอง\tป๊อป\tMarketing'} value={text} onChange={(e) => setText(e.target.value)} />
-          <div className="d-flex flex-wrap gap-2">
-            <button type="button" className="btn btn-pop" disabled={!text.trim()} onClick={() => void run(gachaApi.setRoster(text)).then((r) => r.ok && (setText(''), setOpenBox(false)))}>
-              <i className="bi bi-save me-1" />บันทึก (แทนรายชื่อเดิม)
-            </button>
-            <button type="button" className="btn btn-pop btn-pop-cream" onClick={() => run(gachaApi.useSampleRoster())}>ใช้รายชื่อตัวอย่าง</button>
-            <button type="button" className="btn btn-pop btn-pop-cream" onClick={() => { if (confirm('ล้างรายชื่อพนักงาน? ผู้เล่นจะต้องพิมพ์ชื่อเอง')) void run(gachaApi.clearRoster()); }}>ล้างรายชื่อ</button>
-          </div>
-          <p className="small mt-2 mb-0"><i className="bi bi-info-circle me-1" />demo: ใช้ชื่อสมมติเท่านั้น (ทุกคนที่มีลิงก์เห็นรายชื่อนี้) · ของจริงจะอยู่หลัง Slack login</p>
-        </div>
-      )}
     </div>
   );
 }
@@ -264,13 +165,13 @@ function Drawn({ room, run }: { room: Room; run: Run }) {
         <div className="card-pop p-3 p-md-4">
           <div className="d-flex align-items-center gap-2 mb-2"><span className="me-auto"><i className="bi bi-table me-1" />Google Sheet: <b>{sheetLabel}</b></span>
             {room.sheet !== 'sent' && <button type="button" className="btn btn-sm btn-pop" onClick={() => void run(gachaApi.sendSheet())}>ส่งอีกครั้ง</button>}</div>
-          <button type="button" className="btn btn-pop btn-pop-cream w-100" onClick={() => setAsk(true)}><i className="bi bi-plus-circle me-1" />เริ่มห้องใหม่</button>
+          <button type="button" className="btn btn-pop btn-pop-cream w-100" onClick={() => setAsk(true)}><i className="bi bi-plus-circle me-1" />เริ่มรอบใหม่</button>
         </div>
       </div>
-      <Modal open={ask} onClose={() => setAsk(false)} title="เริ่มห้องใหม่?"
+      <Modal open={ask} onClose={() => setAsk(false)} title="เริ่มรอบจับฉลากใหม่?"
         footer={<><button type="button" className="btn btn-pop btn-pop-cream" onClick={() => setAsk(false)}>ยกเลิก</button>
-          <button type="button" className="btn btn-pop" onClick={() => { setAsk(false); run(gachaApi.createRoom()); }}>เริ่มห้องใหม่</button></>}>
-        ผลห้องนี้จะหายจากจอ (ดาวน์โหลด CSV ไว้ก่อน ถ้ายังไม่ได้ส่งเข้าชีท) · รายชื่อพนักงานยังอยู่
+          <button type="button" className="btn btn-pop" onClick={() => { setAsk(false); void run(gachaApi.newRound()); }}>เริ่มรอบใหม่</button></>}>
+        ผลรอบนี้จะหายจากจอ (ดาวน์โหลด CSV ไว้ก่อน ถ้ายังไม่ได้ส่งเข้าชีท) · การลงทะเบียนยังอยู่ ทุกคนอยู่ในรอบใหม่อัตโนมัติ
       </Modal>
     </div>
   );

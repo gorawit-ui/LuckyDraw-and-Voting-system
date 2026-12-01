@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import ContestantArt from '@/components/vote/ContestantArt';
 import Modal from '@/components/vote/Modal';
-import SignIn from '@/components/vote/SignIn';
+import CheckInFlow from '@/components/event/CheckInFlow';
 import Toast from '@/components/vote/Toast';
 import UserChip from '@/components/vote/UserChip';
 import { burst } from '@/lib/fx';
@@ -12,14 +12,27 @@ import { MASCOT } from '@/lib/site';
 import { useNow, useToast } from '@/lib/vote/hooks';
 import { resizeToDataUrl } from '@/lib/vote/image';
 import { approved, fmtCountdown, isContestant, isOpen, myApplication, myVote, tally, weightOf } from '@/lib/vote/logic';
+import { useEvent } from '@/lib/event/store';
 import { useVote, voteApi } from '@/lib/vote/mock-store';
 import { STATUS_LABEL, type Contestant, type User, type VoteEvent } from '@/lib/vote/types';
 
 export default function VoteApp() {
-  const { ready, event, user, conn } = useVote();
+  const { ready, event, user, isHost, conn } = useVote();
+  const ev = useEvent();
   const [toast, show] = useToast();
-  if (!ready || !event) return <main className="container py-5 text-center text-cream"><div className="spinner-border" /></main>;
-  if (!user) return <main className="container py-4 py-md-5"><SignIn /></main>;
+  if (!ready || !event || !ev.state) return <main className="container py-5 text-center text-cream"><div className="spinner-border" /></main>;
+  // ยังไม่ได้ลงทะเบียนเข้างาน → ลงทะเบียนตรงนี้เลย (ทำครั้งเดียว ใช้ทุกเกม)
+  if (!ev.attendee || !user) {
+    return (
+      <main className="container py-3 py-md-4" style={{ maxWidth: 560 }}>
+        <ConnBanner conn={conn} />
+        <h1 className="display-pop text-center mb-3" style={{ fontSize: 'clamp(1.7rem, 6vw, 2.6rem)' }}>{event.name}</h1>
+        {ev.attendee ? <div className="text-center text-cream"><div className="spinner-border" /></div>
+          : <CheckInFlow event={ev.state} removed={ev.removed} show={show} title="ลงทะเบียนก่อนโหวต" />}
+        <Toast msg={toast} />
+      </main>
+    );
+  }
 
   return (
     <main className="container py-3 py-md-4 vote-page">
@@ -31,7 +44,7 @@ export default function VoteApp() {
         </div>
         <UserChip user={user} />
       </header>
-      {user.isHost && (
+      {isHost && (
         <div className="d-flex gap-2 mb-3">
           <Link href="/vote/admin" className="btn btn-sm btn-pop"><i className="bi bi-sliders me-1" />หลังบ้าน Host</Link>
           <Link href="/vote/stage" className="btn btn-sm btn-pop btn-pop-cream"><i className="bi bi-easel me-1" />จอเวที</Link>
@@ -91,6 +104,7 @@ function MyApplication({ c, show }: { c: Contestant; show: (m: string) => void }
 function RegisterForm({ user, show }: { user: User; show: (m: string) => void }) {
   const [name, setName] = useState(user.name);
   const [team, setTeam] = useState(user.dept);
+  const [kind, setKind] = useState<'solo' | 'team'>('solo');
   const [title, setTitle] = useState('');
   const [photo, setPhoto] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -103,7 +117,7 @@ function RegisterForm({ user, show }: { user: User; show: (m: string) => void })
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSending(true);
-    const r = await voteApi.register({ name, team, title, photo });
+    const r = await voteApi.register({ name, team, title, photo, kind });
     setSending(false);
     show(r.ok ? r.msg ?? '' : r.error);
   };
@@ -111,9 +125,15 @@ function RegisterForm({ user, show }: { user: User; show: (m: string) => void })
     <form className="card-pop p-3 p-md-4" onSubmit={submit}>
       <h2 className="h4"><i className="bi bi-stars me-2" />สมัครประกวดชุด</h2>
       <p className="small">กรอกข้อมูลและแนบรูปชุด host จะอนุมัติก่อนขึ้นรายชื่อให้โหวต</p>
-      <div className="mb-2"><label className="form-label fw-bold" htmlFor="r-name">ชื่อที่ให้ประกาศ</label>
+      <div className="btn-group w-100 mb-2" role="group" aria-label="ประกวดเดี่ยวหรือทีม">
+        {(['solo', 'team'] as const).map((k) => (
+          <button key={k} type="button" className={`btn btn-pop ${kind === k ? '' : 'btn-pop-cream'}`} aria-pressed={kind === k}
+            onClick={() => { setKind(k); setName(k === 'team' ? '' : user.name); }}>{k === 'solo' ? 'ประกวดเดี่ยว' : 'ประกวดเป็นทีม'}</button>
+        ))}
+      </div>
+      <div className="mb-2"><label className="form-label fw-bold" htmlFor="r-name">{kind === 'team' ? 'ชื่อทีมที่ให้ประกาศ' : 'ชื่อที่ให้ประกาศ'}</label>
         <input id="r-name" className="form-control" value={name} onChange={(e) => setName(e.target.value)} required maxLength={60} /></div>
-      <div className="mb-2"><label className="form-label fw-bold" htmlFor="r-team">ทีม / แผนก</label>
+      <div className="mb-2"><label className="form-label fw-bold" htmlFor="r-team">แผนก</label>
         <input id="r-team" className="form-control" value={team} onChange={(e) => setTeam(e.target.value)} maxLength={60} /></div>
       <div className="mb-2"><label className="form-label fw-bold" htmlFor="r-title">ชื่อชุด / คอนเซปต์</label>
         <input id="r-title" className="form-control" value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={80} placeholder="เช่น ราชินีมัทฉะ" /></div>
@@ -159,7 +179,7 @@ function Voting({ event, user, show }: { event: VoteEvent; user: User; show: (m:
       <div className="card-pop p-3 mb-3 d-flex flex-wrap align-items-center gap-3 vote-rights">
         <div className="weight-badge">{w === 10 ? '+10' : '+1'}</div>
         <div className="me-auto">
-          <div className="fw-bold fs-5">{w === 10 ? '10 คะแนนในฐานะเมเนเจอร์' : 'คุณมี 1 คะแนน'}</div>
+          <div className="fw-bold fs-5">{w === 10 ? '10 คะแนนในฐานะกรรมการ' : 'คุณมี 1 คะแนน'}</div>
           <div className="small">เลือกชุดที่ชอบที่สุด 1 ชุด · ยืนยันแล้วแก้ไขไม่ได้</div>
         </div>
         <div className="text-center">

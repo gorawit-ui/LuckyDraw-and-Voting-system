@@ -5,12 +5,13 @@
  */
 export type EventStatus = 'registration' | 'voting' | 'closed' | 'revealed';
 
+/** ผู้มีสิทธิ์โหวต = คนที่ลงทะเบียนเข้างานแล้ว (คำนวณจาก lib/event ทุกครั้ง ไม่เก็บซ้ำ) */
 export type User = {
-  id: string; // Slack User ID
+  id: string; // = รหัสในรายชื่อพนักงาน (Phase 4: Slack User ID)
   name: string;
   dept: string;
-  isManager: boolean;
-  isHost: boolean;
+  isManager: boolean; // กรรมการ (+10)
+  isHost: boolean; // ไม่ใช้แล้ว — host ยืนยันด้วย PIN ของงาน (คงไว้ให้ type เดิมใช้ได้)
 };
 
 export type Contestant = {
@@ -22,7 +23,8 @@ export type Contestant = {
   emoji: string; // ใช้แทนรูปถ้าไม่มี
   hue: number;
   status: 'pending' | 'approved';
-  slackId: string | null; // ผูกบัญชีผู้สมัคร (ทีมอาจไม่ผูก)
+  slackId: string | null; // ผูกกับคนในรายชื่อ (ผู้สมัครเดี่ยว) — ทีมอาจไม่ผูก · Phase 4 = Slack ID
+  kind?: 'solo' | 'team'; // ประกวดเดี่ยว / ทีม
   createdAt: number;
 };
 
@@ -46,7 +48,7 @@ export type VoteEvent = {
 };
 
 export type VoteState = {
-  v: 1;
+  v: 2;
   users: User[];
   events: VoteEvent[];
   activeEventId: string;

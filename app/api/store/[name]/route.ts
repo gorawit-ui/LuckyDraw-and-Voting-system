@@ -1,12 +1,13 @@
 /**
- * API กลางของ demo: ทุกเครื่องอ่าน/เขียน state ห้องเดียวกัน (กาชาปอง, โหวต)
- *   GET  /api/store/gacha?rev=12  → 204 ถ้ายังไม่มีอะไรเปลี่ยน, ไม่งั้นได้ { rev, state }
+ * API กลางของ demo: ทุกเครื่องอ่าน/เขียน state ชุดเดียวกัน (งาน, กาชาปอง, โหวต, วงล้อ)
+ *   GET  /api/store/gacha?rev=12  → 204 ถ้ายังไม่มีอะไรเปลี่ยน (รวม store ที่อ่านประกอบ), ไม่งั้นได้ { rev, state }
  *   POST /api/store/gacha { action, args, ctx } → รันกติกาที่ server แล้วบันทึกแบบกันชนกัน (compare-and-set)
+ * rev ที่ส่งให้หน้าเว็บ = rev ของ store นี้ + rev ของ store ที่อ่านประกอบ (เปลี่ยนเมื่ออันใดอันหนึ่งเปลี่ยน)
  * ตอนขึ้น Google Cloud (Phase 4) ให้แทนที่ kv() ด้วย Firestore transaction + ctx จาก Slack session
  */
 import { NextResponse } from 'next/server';
 import { kv } from '@/lib/shared/kv';
-import { stores } from '@/lib/shared/registry';
+import { stores, type Deps, type StoreDef } from '@/lib/shared/registry';
 import { fail } from '@/lib/shared/result';
 
 export const dynamic = 'force-dynamic';
@@ -16,24 +17,47 @@ type Params = { params: Promise<{ name: string }> };
 const NO_STORE = { 'Cache-Control': 'no-store' };
 const json = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: NO_STORE });
 
-async function load(name: string) {
+async function loadOne(name: string): Promise<{ rev: number; state: Record<string, unknown> }> {
   const def = stores[name];
-  const snap = await kv().get(name);
-  const seed = def.seed() as { v?: number };
-  const saved = snap ? JSON.parse(snap.json) : null;
-  // โครงสร้างข้อมูลเปลี่ยนเวอร์ชัน (เช่น กาชาปอง v1 → v2) → เริ่มจากข้อมูลตัวอย่างใหม่ (demo ไม่มีข้อมูลจริง)
-  return { def, rev: snap?.rev ?? 0, state: saved && saved.v === seed.v ? saved : seed };
+  for (let i = 0; i < 5; i++) {
+    const snap = await kv().get(name);
+    const seed = def.seed();
+    const saved = snap ? JSON.parse(snap.json) : null;
+    if (saved && saved.v === seed.v) return { rev: snap!.rev, state: saved };
+    // ยังไม่มีข้อมูล / โครงสร้างเปลี่ยนเวอร์ชัน → บันทึกข้อมูลตัวอย่างไว้ก่อน (ไม่งั้นรหัสงานสุ่มใหม่ทุกครั้งที่อ่าน)
+    const rev = snap?.rev ?? 0;
+    if (await kv().cas(name, rev, JSON.stringify(def.persist ? def.persist(seed as never) : seed))) return { rev: rev + 1, state: seed };
+  }
+  throw new Error(`cannot initialise store ${name}`);
 }
+async function loadDeps(def: StoreDef) {
+  const deps: Deps = {};
+  let rev = 0;
+  for (const d of def.deps ?? []) {
+    const r = await loadOne(d);
+    (deps as Record<string, unknown>)[d] = r.state;
+    rev += r.rev;
+  }
+  return { deps, rev };
+}
+const shown = (def: StoreDef, state: unknown, deps: Deps) => {
+  def.hydrate?.(state as never, deps);
+  return def.view(state as never, deps);
+};
 
 export async function GET(req: Request, { params }: Params) {
   const { name } = await params;
-  if (!stores[name]) return json({ error: 'unknown store' }, 404);
+  const def = stores[name];
+  if (!def) return json({ error: 'unknown store' }, 404);
   try {
     const since = new URL(req.url).searchParams.get('rev');
-    if (since !== null && Number(since) === (await kv().rev(name)) && Number(since) > 0)
-      return new NextResponse(null, { status: 204, headers: { ...NO_STORE, 'x-now': String(Date.now()) } });
-    const { def, rev, state } = await load(name);
-    return json({ rev, state: def.view(state as never), now: Date.now(), backend: kv().kind });
+    if (since !== null && Number(since) > 0) {
+      let cur = await kv().rev(name);
+      for (const d of def.deps ?? []) cur += await kv().rev(d);
+      if (Number(since) === cur) return new NextResponse(null, { status: 204, headers: { ...NO_STORE, 'x-now': String(Date.now()) } });
+    }
+    const [{ rev, state }, { deps, rev: depRev }] = await Promise.all([loadOne(name), loadDeps(def)]);
+    return json({ rev: rev + depRev, state: shown(def, state, deps), now: Date.now(), backend: kv().kind });
   } catch (e) {
     console.error('[store] GET', name, e);
     return json({ error: 'storage-unavailable' }, 503);
@@ -49,23 +73,28 @@ export async function POST(req: Request, { params }: Params) {
 
   try {
     for (let attempt = 0; attempt < 15; attempt++) {
-      const { rev, state } = await load(name);
+      const [{ rev, state }, { deps, rev: depRev }] = await Promise.all([loadOne(name), loadDeps(def)]);
       const now = Date.now();
+      def.hydrate?.(state as never, deps);
       let result;
       if (action === 'factoryReset') {
         // demo: ล้างกลับเป็นข้อมูลตัวอย่าง (ไม่ต้องเป็น host — ใช้ตอนทดสอบ)
         Object.keys(state).forEach((k) => delete state[k]);
         Object.assign(state, def.seed());
+        def.hydrate?.(state as never, deps);
         result = { ok: true as const, msg: 'ล้างข้อมูล demo แล้ว' };
       } else {
         const fn = Object.hasOwn(def.actions, action) ? def.actions[action] : null;
         if (!fn) return json({ result: fail('ไม่รู้จักคำสั่งนี้') }, 400);
-        result = await fn(state as never, Array.isArray(body?.args) ? body.args : [], def.ctx(body?.ctx ?? {}, now) as never);
+        result = await fn(state as never, Array.isArray(body?.args) ? body.args : [], def.ctx(body?.ctx ?? {}, now, deps) as never);
       }
       if (!result.ok) return json({ result, now: Date.now() });
-      const out = JSON.stringify(state);
+      const out = JSON.stringify(def.persist ? def.persist(state as never) : state);
       if (out.length > 4_000_000) return json({ result: fail('ข้อมูลใหญ่เกินไป (รูปเยอะ) — ลบรูปบางส่วนหรือรีเซ็ต demo') });
-      if (await kv().cas(name, rev, out)) return json({ result, rev: rev + 1, state: def.view(state as never), now: Date.now(), backend: kv().kind });
+      if (await kv().cas(name, rev, out)) {
+        const fresh = JSON.parse(out);
+        return json({ result, rev: rev + 1 + depRev, state: shown(def, fresh, deps), now: Date.now(), backend: kv().kind });
+      }
       await new Promise((r) => setTimeout(r, 15 + Math.random() * 40 * Math.min(attempt + 1, 5))); // มีคนเขียนก่อน → อ่านใหม่แล้วลองอีกรอบ
     }
     return json({ result: fail('มีคนกดพร้อมกันเยอะ ลองอีกครั้ง') }, 409);

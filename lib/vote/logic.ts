@@ -2,7 +2,7 @@
  * กฎของระบบโหวต — ฟังก์ชันล้วน (pure) ใช้ทั้ง mock และ API บน server ในอนาคต
  * กฎ (SPEC §1, §3 "กฎความปลอดภัย"):
  *  1) เปิดโหวตอยู่และยังไม่หมดเวลา  2) ยังไม่เคยโหวต  3) ไม่ใช่ผู้ประกวดที่อนุมัติแล้ว
- *  4) น้ำหนัก 10 (เมเนเจอร์) / 1 คิดจากข้อมูลบน server ไม่เชื่อค่าจากหน้าเว็บ
+ *  4) น้ำหนัก 10 (กรรมการ) / 1 คิดจากข้อมูลบน server ไม่เชื่อค่าจากหน้าเว็บ
  */
 import type { Contestant, User, Vote, VoteEvent, VoteState } from './types';
 
@@ -69,12 +69,20 @@ export function stats(s: VoteState, e: VoteEvent) {
   };
 }
 
+/** แผนกเดียวกันไหม (ไม่สนตัวพิมพ์/ช่องว่าง) — ใช้ทำ log ก่อนตัดสินใจบังคับกติกา */
+export const sameDept = (a: string, b: string) => !!a && a.trim().toLowerCase() === b.trim().toLowerCase();
+
 const csvCell = (v: unknown) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
 export function buildCsv(s: VoteState, e: VoteEvent) {
-  const name = (id: string) => s.users.find((u) => u.id === id)?.name ?? id;
-  const cname = (id: string) => e.contestants.find((c) => c.id === id)?.name ?? id;
-  const log = [['เวลา', 'ผู้โหวต', 'โหวตให้', 'น้ำหนัก'],
-    ...e.votes.slice().sort((a, b) => a.at - b.at).map((v) => [new Date(v.at).toLocaleString('th-TH'), name(v.voterId), cname(v.contestantId), v.weight])];
+  const user = (id: string) => s.users.find((u) => u.id === id);
+  const cont = (id: string) => e.contestants.find((c) => c.id === id);
+  // "แผนกเดียวกัน" = log ไว้ดูผลกระทบของกติกาห้ามโหวตแผนกตัวเอง (ยังไม่บังคับ — PRODUCT.md D11)
+  const log = [['เวลา', 'ผู้โหวต', 'แผนกผู้โหวต', 'โหวตให้', 'แผนกผู้ประกวด', 'แผนกเดียวกัน', 'น้ำหนัก'],
+    ...e.votes.slice().sort((a, b) => a.at - b.at).map((v) => {
+      const u = user(v.voterId), c = cont(v.contestantId);
+      return [new Date(v.at).toLocaleString('th-TH'), u?.name ?? v.voterId, u?.dept ?? '', c?.name ?? v.contestantId, c?.team ?? '',
+        u && c && sameDept(u.dept, c.team) ? 'ใช่' : '', v.weight];
+    })];
   const rank = [['อันดับ', 'ผู้ประกวด', 'ทีม', 'ชุด', 'คะแนน', 'จำนวนโหวต'],
     ...tally(e).map((r) => [r.rank, r.c.name, r.c.team, r.c.title, r.points, r.votes])];
   return [`งาน: ${e.name}`, '', 'ตารางอันดับ', ...rank.map((r) => r.map(csvCell).join(',')), '', 'บันทึกการโหวต', ...log.map((r) => r.map(csvCell).join(','))].join('\n');

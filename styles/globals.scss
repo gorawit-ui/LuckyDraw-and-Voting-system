@@ -389,3 +389,25 @@ body:has(.stage-root) .navbar-pop { display: none; }
 @media (max-width: 900px) { .stage-pairs { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: row; grid-template-rows: none !important; } }
 .stage-checks.is-compact { margin: 0; li { font-size: clamp(.9rem, 1.3vw, 1.2rem); padding: .15rem 0; } }
 .stage-names.is-shuffling span { transition: none; }
+
+// =============================================================
+//  วงล้อคู่: เลือกของรางวัลเอง (iPad) + จอเวทีวงล้อ
+// =============================================================
+.gift-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .6rem; max-height: 62vh; overflow: auto; padding: 4px 6px 6px 2px;
+  &.is-big { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); max-height: none; } }
+.gift-card { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .35rem; min-height: 96px; padding: .7rem .5rem;
+  background: #fff; color: $ink; border: 3px solid $ink; border-radius: 1rem; box-shadow: 3px 3px 0 $ink; font-weight: 800; line-height: 1.2; text-align: center;
+  i { font-size: 1.6rem; color: $chili; }
+  &:disabled { opacity: .55; }
+  &:not(:disabled):hover { background: $mustard; transform: translateY(-2px); }
+  &:not(:disabled):active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 $ink; } }
+.gift-grid.is-active .gift-card { animation: gift-wiggle 1.6s ease-in-out infinite; }
+.gift-grid.is-active .gift-card:nth-child(2n) { animation-delay: -.8s; }
+@keyframes gift-wiggle { 50% { transform: rotate(-1.2deg); } }
+.win-banner { text-align: center; animation: pop-in .5s cubic-bezier(.3, 1.6, .5, 1);
+  .who { font-family: var(--font-display); font-weight: 900; font-size: clamp(1.6rem, 4.5vw, 3rem); line-height: 1.1; }
+  .gift { font-family: var(--font-display); font-weight: 900; font-size: clamp(1.4rem, 4vw, 2.6rem); color: $jalapeno; -webkit-text-stroke: 1.5px $ink; paint-order: stroke fill; text-shadow: 2px 3px 0 $ink; } }
+.stage-wheel { width: min(100%, 72vh); margin: 0 auto; .wheel-wrap { max-width: none; } }
+.stage-win { background: $cream; color: $ink; border: 4px solid $ink; border-radius: 1.4rem; box-shadow: 8px 8px 0 $ink; padding: 1.2rem 1.4rem; text-align: center;
+  .who { font-family: var(--font-display); font-weight: 900; font-size: clamp(2rem, 4.5vw, 4rem); line-height: 1.05; }
+  .gift { font-family: var(--font-display); font-weight: 900; font-size: clamp(1.8rem, 4vw, 3.4rem); color: $jalapeno; -webkit-text-stroke: 2px $ink; paint-order: stroke fill; text-shadow: 3px 4px 0 $ink; line-height: 1.1; } }

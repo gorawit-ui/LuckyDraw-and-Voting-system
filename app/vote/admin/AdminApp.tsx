@@ -4,9 +4,8 @@ import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import ContestantArt from '@/components/vote/ContestantArt';
 import Modal from '@/components/vote/Modal';
-import SignIn from '@/components/vote/SignIn';
+import HostGate from '@/components/event/HostGate';
 import Toast from '@/components/vote/Toast';
-import UserChip from '@/components/vote/UserChip';
 import { useNow, useToast } from '@/lib/vote/hooks';
 import { resizeToDataUrl } from '@/lib/vote/image';
 import { approved, buildCsv, fmtCountdown, isOpen, pending, stats, tally } from '@/lib/vote/logic';
@@ -16,11 +15,15 @@ import { STATUS_LABEL, type EventStatus, type VoteEvent, type VoteState } from '
 type Tab = 'overview' | 'contestants' | 'users' | 'events';
 const TABS: [Tab, string, string][] = [
   ['overview', 'ภาพรวม', 'bi-speedometer2'], ['contestants', 'ผู้ประกวด', 'bi-person-badge'],
-  ['users', 'ผู้ใช้และสิทธิ์', 'bi-shield-lock'], ['events', 'งานทั้งหมด', 'bi-calendar-event'],
+  ['users', 'ผู้มีสิทธิ์โหวต', 'bi-shield-lock'], ['events', 'งานทั้งหมด', 'bi-calendar-event'],
 ];
 
 export default function AdminApp() {
-  const { ready, state, event, user, conn } = useVote();
+  return <HostGate title="หลังบ้าน Fashion Vote"><Inner /></HostGate>;
+}
+
+function Inner() {
+  const { ready, state, event, conn } = useVote();
   const [tab, setTab] = useState<Tab>('overview');
   const [toast, show] = useToast();
   const run = async (p: Result | Promise<Result>) => { const r = await p; if (r.ok) { if (r.msg) show(r.msg); } else show(r.error); return r; };
@@ -32,16 +35,6 @@ export default function AdminApp() {
   }, [now, event, show]);
 
   if (!ready || !state || !event) return <main className="container py-5 text-center text-cream"><div className="spinner-border" /></main>;
-  if (!user) return <main className="container py-4 py-md-5"><SignIn hostOnly title="หลังบ้าน Host" /></main>;
-  if (!user.isHost) {
-    return (
-      <main className="container py-5"><div className="card-pop p-4 text-center mx-auto" style={{ maxWidth: 520 }}>
-        <h1 className="h3">เฉพาะ host เท่านั้น</h1><p>บัญชี {user.name} ไม่มีสิทธิ์ host</p>
-        <div className="d-flex gap-2 justify-content-center"><Link href="/vote" className="btn btn-pop">ไปหน้าโหวต</Link>
-          <button type="button" className="btn btn-pop btn-pop-cream" onClick={() => voteApi.signOut()}>สลับบัญชี</button></div>
-      </div></main>
-    );
-  }
 
   return (
     <main className="container-xxl py-3 py-md-4">
@@ -52,7 +45,7 @@ export default function AdminApp() {
           <h1 className="display-pop mt-2 mb-0" style={{ fontSize: 'clamp(1.6rem, 5vw, 2.6rem)' }}>{event.name}</h1>
         </div>
         <Link href="/vote/stage" target="_blank" className="btn btn-sm btn-pop"><i className="bi bi-easel me-1" />เปิดจอเวที</Link>
-        <UserChip user={user} />
+        <Link href="/checkin/host" className="btn btn-sm btn-pop btn-pop-cream"><i className="bi bi-person-lines-fill me-1" />ลงทะเบียน / กรรมการ</Link>
       </header>
       <ul className="nav nav-pills admin-tabs mb-3 gap-2 flex-nowrap overflow-auto" role="tablist">
         {TABS.map(([k, label, icon]) => (
@@ -66,7 +59,7 @@ export default function AdminApp() {
       </ul>
       {tab === 'overview' && <Overview state={state} event={event} now={now} run={run} show={show} />}
       {tab === 'contestants' && <Contestants state={state} event={event} run={run} show={show} />}
-      {tab === 'users' && <Users state={state} run={run} />}
+      {tab === 'users' && <Users state={state} />}
       {tab === 'events' && <Events state={state} run={run} />}
       <Toast msg={toast} />
     </main>
@@ -140,7 +133,7 @@ function Overview({ state, event: e, now, run, show }: { state: VoteState; event
       {[
         ['ผู้ประกวด', st.contestants, 'bi-person-badge'],
         ['โหวตแล้ว', `${st.voted} / ${st.eligible}`, 'bi-check2-square'],
-        ['เมเนเจอร์โหวตแล้ว', `${st.managersVoted} / ${st.managers}`, 'bi-star-fill'],
+        ['กรรมการโหวตแล้ว', `${st.managersVoted} / ${st.managers}`, 'bi-star-fill'],
         ['คะแนนรวม', st.points, 'bi-trophy'],
       ].map(([label, val, icon]) => (
         <div key={label as string} className="col-6 col-lg-3">
@@ -233,11 +226,13 @@ function Overview({ state, event: e, now, run, show }: { state: VoteState; event
 // =============================== ผู้ประกวด ===============================
 function Contestants({ state, event: e, run, show }: { state: VoteState; event: VoteEvent; run: (r: Result | Promise<Result>) => Promise<Result>; show: (m: string) => void }) {
   const locked = e.status !== 'registration';
-  const [f, setF] = useState({ name: '', team: '', title: '', slackId: '', photo: null as string | null });
+  const blank = { name: '', team: '', title: '', slackId: '', kind: 'solo' as 'solo' | 'team', photo: null as string | null };
+  const [f, setF] = useState(blank);
+  const depts = useMemo(() => [...new Set(state.users.map((u) => u.dept).filter(Boolean))].sort(), [state.users]);
   const add = (x: React.FormEvent) => {
     x.preventDefault();
-    void run(voteApi.addContestant({ name: f.name, team: f.team, title: f.title, photo: f.photo, slackId: f.slackId || null }))
-      .then((r) => r.ok && setF({ name: '', team: '', title: '', slackId: '', photo: null }));
+    void run(voteApi.addContestant({ name: f.name, team: f.team, title: f.title, photo: f.photo, slackId: f.kind === 'solo' ? f.slackId || null : null, kind: f.kind }))
+      .then((r) => r.ok && setF(blank));
   };
   const linkUser = (id: string) => {
     const u = state.users.find((x) => x.id === id);
@@ -265,7 +260,7 @@ function Contestants({ state, event: e, run, show }: { state: VoteState; event: 
             <div key={c.id} className="d-flex align-items-center gap-2 py-2 border-bottom border-2">
               <ContestantArt c={c} className="c-art-xs" />
               <div className="me-auto"><div className="fw-bold">{c.title}</div>
-                <div className="small">{c.name} · {c.team} {c.slackId ? <span className="badge text-bg-light border border-dark">ผูก Slack · โหวตไม่ได้</span> : <span className="badge text-bg-light border border-dark">ไม่ผูก</span>}</div></div>
+                <div className="small">{c.name} · {c.team} {c.kind === 'team' ? <span className="badge text-bg-light border border-dark">ทีม</span> : c.slackId ? <span className="badge text-bg-light border border-dark">เดี่ยว · โหวตไม่ได้</span> : <span className="badge text-bg-light border border-dark">เดี่ยว · ไม่ผูกชื่อ</span>}</div></div>
               <button type="button" className="btn btn-sm btn-pop btn-pop-cream" disabled={locked} onClick={() => run(voteApi.removeContestant(c.id))} aria-label={`ลบ ${c.name}`}><i className="bi bi-trash3" /></button>
             </div>
           ))}
@@ -275,13 +270,22 @@ function Contestants({ state, event: e, run, show }: { state: VoteState; event: 
         <form className="card-pop p-3 p-md-4" onSubmit={add}>
           <h2 className="h5"><i className="bi bi-person-plus-fill me-2" />เพิ่มผู้ประกวดเอง</h2>
           <fieldset disabled={locked}>
-            <label className="form-label fw-bold small" htmlFor="a-link">ผูกบัญชี Slack (ไม่ผูกก็ได้ เช่นประกวดเป็นทีม)</label>
-            <select id="a-link" className="form-select mb-2" value={f.slackId} onChange={(x) => linkUser(x.target.value)}>
-              <option value="">— ไม่ผูก —</option>
-              {state.users.filter((u) => !e.contestants.some((c) => c.slackId === u.id)).map((u) => <option key={u.id} value={u.id}>{u.name} · {u.dept}</option>)}
-            </select>
-            <input className="form-control mb-2" placeholder="ชื่อที่ให้ประกาศ" value={f.name} onChange={(x) => setF({ ...f, name: x.target.value })} required />
-            <input className="form-control mb-2" placeholder="ทีม / แผนก" value={f.team} onChange={(x) => setF({ ...f, team: x.target.value })} />
+            <div className="btn-group w-100 mb-2" role="group" aria-label="ประเภท">
+              {(['solo', 'team'] as const).map((k) => (
+                <button key={k} type="button" className={`btn btn-sm btn-pop ${f.kind === k ? '' : 'btn-pop-cream'}`} aria-pressed={f.kind === k}
+                  onClick={() => setF({ ...f, kind: k, slackId: k === 'team' ? '' : f.slackId })}>{k === 'solo' ? 'เดี่ยว' : 'ทีม'}</button>
+              ))}
+            </div>
+            {f.kind === 'solo' && <>
+              <label className="form-label fw-bold small" htmlFor="a-link">ผูกกับคนที่ลงทะเบียน (ผู้ประกวดโหวตไม่ได้)</label>
+              <select id="a-link" className="form-select mb-2" value={f.slackId} onChange={(x) => linkUser(x.target.value)}>
+                <option value="">— ไม่ผูก —</option>
+                {state.users.filter((u) => !e.contestants.some((c) => c.slackId === u.id)).map((u) => <option key={u.id} value={u.id}>{u.name} · {u.dept}</option>)}
+              </select>
+            </>}
+            <input className="form-control mb-2" placeholder={f.kind === 'team' ? 'ชื่อทีมที่ให้ประกาศ' : 'ชื่อที่ให้ประกาศ'} value={f.name} onChange={(x) => setF({ ...f, name: x.target.value })} required />
+            <input className="form-control mb-2" placeholder="แผนก" list="a-depts" value={f.team} onChange={(x) => setF({ ...f, team: x.target.value })} />
+            <datalist id="a-depts">{depts.map((d) => <option key={d} value={d} />)}</datalist>
             <input className="form-control mb-2" placeholder="ชื่อชุด / คอนเซปต์" value={f.title} onChange={(x) => setF({ ...f, title: x.target.value })} required />
             <input type="file" accept="image/*" className="form-control mb-3" onChange={async (x) => {
               const file = x.target.files?.[0]; if (!file) return;
@@ -295,30 +299,30 @@ function Contestants({ state, event: e, run, show }: { state: VoteState; event: 
   );
 }
 
-// =============================== ผู้ใช้และสิทธิ์ ===============================
-function Users({ state, run }: { state: VoteState; run: (r: Result | Promise<Result>) => Promise<Result> }) {
+// =============================== ผู้มีสิทธิ์โหวต ===============================
+/** มาจากการลงทะเบียนเข้างาน · กรรมการกำหนดในรายชื่อพนักงาน (หน้าลงทะเบียน) */
+function Users({ state }: { state: VoteState }) {
   const [q, setQ] = useState('');
   const list = state.users.filter((u) => !q || (u.name + u.dept).toLowerCase().includes(q.toLowerCase()));
   return (
     <div className="card-pop p-3 p-md-4">
       <div className="d-flex flex-wrap gap-2 align-items-center mb-3">
-        <h2 className="h5 mb-0 me-auto"><i className="bi bi-shield-lock me-2" />ผู้ใช้และสิทธิ์ ({state.users.length})</h2>
+        <h2 className="h5 mb-0 me-auto"><i className="bi bi-shield-lock me-2" />ผู้มีสิทธิ์โหวต = คนที่ลงทะเบียนแล้ว ({state.users.length})</h2>
         <input className="form-control" style={{ maxWidth: 260 }} placeholder="ค้นหา" value={q} onChange={(x) => setQ(x.target.value)} />
       </div>
-      <p className="small">เมเนเจอร์ได้ 10 คะแนน คนอื่น 1 คะแนน · น้ำหนักคิด ณ ตอนกดโหวต · ของจริง sync เมเนเจอร์จาก Slack user group แล้วแก้มือที่นี่ได้</p>
+      <p className="small">กรรมการได้ 10 คะแนน คนอื่น 1 คะแนน · น้ำหนักคิด ณ ตอนกดโหวต · แก้รายชื่อกรรมการที่ <Link href="/checkin/host">หน้าลงทะเบียน</Link> (คอลัมน์กรรมการในรายชื่อพนักงาน)
+        · กติกา &quot;ห้ามโหวตแผนกเดียวกัน&quot; ยังไม่บังคับ — ดูผลได้ที่คอลัมน์ &quot;แผนกเดียวกัน&quot; ใน CSV</p>
       <div className="table-responsive">
         <table className="table align-middle mb-0" style={{ ['--bs-table-bg' as string]: 'transparent' }}>
-          <thead><tr><th>ชื่อ</th><th>แผนก</th><th className="text-center">เมเนเจอร์ (10)</th><th className="text-center">Host</th></tr></thead>
+          <thead><tr><th>ชื่อ</th><th>แผนก</th><th className="text-center">กรรมการ (10)</th></tr></thead>
           <tbody>
             {list.map((u) => (
               <tr key={u.id}>
                 <td className="fw-bold">{u.name}</td><td>{u.dept}</td>
-                <td className="text-center"><div className="form-check form-switch d-inline-block">
-                  <input className="form-check-input" type="checkbox" role="switch" checked={u.isManager} onChange={() => run(voteApi.toggleManager(u.id))} aria-label={`เมเนเจอร์ ${u.name}`} /></div></td>
-                <td className="text-center"><div className="form-check form-switch d-inline-block">
-                  <input className="form-check-input" type="checkbox" role="switch" checked={u.isHost} onChange={() => run(voteApi.toggleHost(u.id))} aria-label={`host ${u.name}`} /></div></td>
+                <td className="text-center">{u.isManager ? <span className="badge text-bg-warning border border-dark">กรรมการ</span> : '—'}</td>
               </tr>
             ))}
+            {!list.length && <tr><td colSpan={3} className="opacity-75">ยังไม่มีใครลงทะเบียน</td></tr>}
           </tbody>
         </table>
       </div>

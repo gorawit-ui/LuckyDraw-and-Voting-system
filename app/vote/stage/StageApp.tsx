@@ -14,9 +14,9 @@ import { useVote, voteApi } from '@/lib/vote/mock-store';
  * ของจริง: จอนี้ subscribe Firestore ตรงจากเบราว์เซอร์ (ไม่ผ่าน Cloud Run → บิล 0)
  */
 export default function StageApp() {
-  const { ready, state, event, user } = useVote();
+  const { ready, state, event, isHost } = useVote();
   const now = useNow(250);
-  const host = !!user?.isHost;
+  const host = isHost;
   const lastStep = useRef<number | null>(null);
 
   useEffect(() => {
@@ -62,7 +62,7 @@ export default function StageApp() {
         {event.status === 'registration' && (
           <section className="text-center">
             <h1 className="stage-big">FASHION WALK</h1>
-            <p className="stage-sub">เปิดเว็บบนมือถือ → Sign in with Slack → รอโหวต</p>
+            <p className="stage-sub">สแกน QR ลงทะเบียน → เปิด Fashion Vote → รอโหวต</p>
             <p className="stage-url">{typeof window !== 'undefined' ? `${location.host}/vote` : '/vote'}</p>
             <div className="stage-thumbs">
               {approved(event).map((c) => (
@@ -133,7 +133,7 @@ export default function StageApp() {
             <Link href="/vote/admin" className="btn btn-pop btn-pop-cream"><i className="bi bi-sliders" /></Link>
           </>
         ) : (
-          <Link href="/vote/admin" className="btn btn-sm btn-pop btn-pop-cream">เข้าสู่ระบบ host เพื่อควบคุม</Link>
+          <Link href="/vote/admin" className="btn btn-sm btn-pop btn-pop-cream">ใส่ PIN host เพื่อควบคุม</Link>
         )}
         <button type="button" className="btn btn-pop btn-pop-cream" onClick={toggleFull} title="เต็มจอ (F)"><i className="bi bi-arrows-fullscreen" /></button>
       </div>

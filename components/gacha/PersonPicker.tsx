@@ -33,7 +33,7 @@ export default function PersonPicker({ roster, taken, value, onChange, id = 'g-s
           {hits.map((p) => (
             <button key={p.id} type="button" role="option" aria-selected={false} className="list-group-item list-group-item-action d-flex align-items-center gap-2" onClick={() => onChange(p)}>
               <Avatar name={p.nick || p.full} small />
-              <span className="min-w-0"><b>{p.nick || p.full}</b>{p.team && <> · {p.team}</>}<br /><span className="small">{p.full}</span></span>
+              <span className="min-w-0"><b>{p.nick || p.full}</b>{p.team && <> · {p.team}</>}{p.committee && <span className="badge text-bg-warning border border-dark ms-1">กรรมการ</span>}<br /><span className="small">{p.full}</span></span>
             </button>
           ))}
           {!hits.length && <div className="list-group-item small">ไม่เจอชื่อ — ลองพิมพ์ชื่อเล่นหรือทีม ถ้ายังไม่เจอ แจ้ง host ที่โต๊ะ</div>}

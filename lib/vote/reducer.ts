@@ -1,22 +1,34 @@
 /**
  * กติกา Fashion Vote — รันที่ server เท่านั้น (app/api/store/[name])
- * demo: "ผู้ใช้" = เลือกชื่อจากรายชื่อตัวอย่าง แล้วส่ง id มากับทุกคำขอ (ของจริงใช้ Slack login ใน Phase 4)
+ * ผู้มีสิทธิ์โหวต = คนที่ลงทะเบียนเข้างาน (lib/event) · กรรมการ +10 · host = PIN ของงาน
+ * demo: เครื่องส่งรหัสคนที่ลงทะเบียนมากับคำขอ (Phase 4: ตัวตนจาก Slack login)
+ * กติกา "ห้ามโหวตผู้ประกวดแผนกเดียวกัน" ยังไม่บังคับ (PRODUCT.md D11) — บันทึกไว้ใน CSV ให้ดูผลกระทบก่อน
  */
 import { fail, ok, type Out } from '@/lib/shared/result';
+import { userIdOf } from '@/lib/event/logic';
+import type { Deps } from '@/lib/shared/registry';
 import { approved, castVote, isOpen, VOTE_ERROR_TH } from './logic';
 import { seedState, uid } from './seed';
 import type { Contestant, VoteEvent, VoteState } from './types';
 
-export type VoteCtx = { now: number; me?: string | null };
+export type VoteCtx = { now: number; me?: string | null; isHost: boolean };
 type Action = (s: VoteState, args: unknown[], ctx: VoteCtx) => Out;
 
 export const voteSeed = seedState;
+
+/** ผู้ใช้ = คนที่ลงทะเบียนเข้างาน (คำนวณสดทุกครั้ง) */
+export function voteHydrate(s: VoteState, deps: Deps) {
+  s.users = (deps.event?.attendees ?? []).map((a) => ({
+    id: userIdOf(a), name: a.nick || a.full, dept: a.team, isManager: a.committee, isHost: false,
+  }));
+}
+export const votePersist = (s: VoteState): VoteState => ({ ...s, users: [] });
 
 const active = (s: VoteState) => s.events.find((e) => e.id === s.activeEventId) ?? s.events[0];
 const str = (x: unknown, max = 200) => (typeof x === 'string' ? x : '').slice(0, max);
 const photoOf = (x: unknown) => (typeof x === 'string' && x.startsWith('data:image/') && x.length < 400_000 ? x : null);
 const hostOnly = (fn: (s: VoteState, e: VoteEvent, args: unknown[], ctx: VoteCtx) => Out): Action => (s, args, ctx) =>
-  s.users.find((u) => u.id === ctx.me)?.isHost ? fn(s, active(s), args, ctx) : fail('เฉพาะ host เท่านั้น');
+  ctx.isHost ? fn(s, active(s), args, ctx) : fail('เฉพาะ host ของงานนี้ — ใส่ PIN ของงานก่อน');
 const closeRound = (e: VoteEvent) => { e.status = 'closed'; e.endsAt = null; e.revealStep = 0; };
 
 export const voteActions: Record<string, Action> = {
@@ -25,13 +37,14 @@ export const voteActions: Record<string, Action> = {
     const e = active(s);
     const i = (input ?? {}) as Record<string, unknown>;
     const me = ctx.me;
-    if (!me || !s.users.some((u) => u.id === me)) return fail('กรุณาเข้าสู่ระบบก่อน');
+    if (!me || !s.users.some((u) => u.id === me)) return fail('ลงทะเบียนเข้างานก่อนนะ');
     if (e.status !== 'registration') return fail('ปิดรับสมัครแล้ว');
     if (e.contestants.some((c) => c.slackId === me)) return fail('คุณสมัครไว้แล้ว');
     const name = str(i.name).trim().slice(0, 60), title = str(i.title).trim().slice(0, 80);
     if (!name || !title) return fail('กรอกชื่อและชื่อชุดก่อนนะ');
+    const kind = i.kind === 'team' ? 'team' : 'solo';
     e.contestants.push({
-      id: uid('c_'), name, team: str(i.team).trim().slice(0, 60), title,
+      id: uid('c_'), name, team: str(i.team).trim().slice(0, 60), title, kind,
       photo: photoOf(i.photo), emoji: '✨', hue: Math.floor(Math.random() * 360), status: 'pending', slackId: me, createdAt: ctx.now,
     });
     return ok('ส่งใบสมัครแล้ว รอ host อนุมัติ');
@@ -45,7 +58,7 @@ export const voteActions: Record<string, Action> = {
   },
   vote(s, [cid], ctx) {
     const e = active(s);
-    if (!ctx.me) return fail('กรุณาเข้าสู่ระบบก่อน');
+    if (!ctx.me) return fail('ลงทะเบียนเข้างานก่อนนะ');
     const r = castVote(s, e, ctx.me, str(cid), ctx.now);
     if (!r.ok) return fail(VOTE_ERROR_TH[r.error]);
     e.votes.push(r.vote);
@@ -138,21 +151,13 @@ export const voteActions: Record<string, Action> = {
     const slackId = str(i.slackId, 40) || null;
     if (slackId && e.contestants.some((c) => c.slackId === slackId)) return fail('คนนี้มีชื่อในรายการแล้ว');
     const c: Contestant = { id: uid('c_'), name, team: str(i.team).trim().slice(0, 60), title, photo: photoOf(i.photo), slackId,
+      kind: i.kind === 'team' ? 'team' : 'solo',
       emoji: '⭐', hue: Math.floor(Math.random() * 360), status: 'approved', createdAt: ctx.now };
     e.contestants.push(c);
     return ok('เพิ่มผู้ประกวดแล้ว');
   }),
 
-  // ----- Host: ผู้ใช้และสิทธิ์ (น้ำหนักคิด ณ ตอนกดโหวต) -----
-  toggleManager: hostOnly((s, _e, [userId]) => {
-    const u = s.users.find((x) => x.id === userId); if (!u) return fail('ไม่พบผู้ใช้');
-    u.isManager = !u.isManager; return ok(`${u.name}: ${u.isManager ? 'เมเนเจอร์ (10 คะแนน)' : '1 คะแนน'}`);
-  }),
-  toggleHost: hostOnly((s, _e, [userId]) => {
-    const u = s.users.find((x) => x.id === userId); if (!u) return fail('ไม่พบผู้ใช้');
-    if (u.isHost && s.users.filter((x) => x.isHost).length <= 1) return fail('ต้องมี host อย่างน้อย 1 คน');
-    u.isHost = !u.isHost; return ok(`${u.name}: ${u.isHost ? 'เป็น host' : 'ไม่ใช่ host'}`);
-  }),
+  // ----- ผู้ใช้และสิทธิ์: มาจากการลงทะเบียน (แก้กรรมการที่รายชื่อพนักงานในหน้าลงทะเบียน) -----
 
   // ----- Host: งานทั้งหมด -----
   createEvent: hostOnly((s, _e, [name], ctx) => {
