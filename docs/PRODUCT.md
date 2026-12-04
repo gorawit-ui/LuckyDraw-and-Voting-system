@@ -139,8 +139,8 @@
 - [ ] ทดสอบกับ iPad จริงเดินทั่วห้อง + โปรเจกเตอร์จริง
 
 ### Phase 4 — Go-live
-- [ ] **L-1** Dockerfile + `scripts/deploy-cloudrun.sh` (min=0, request-based billing, budget alert)
-- [ ] **L-2** Firestore Security Rules + Secret Manager
+- [x] **L-1** Dockerfile + `scripts/gcloud-setup.sh` + `scripts/deploy-cloudrun.sh` (min=0, request-based billing) · state เก็บ Firestore ผ่าน `STORE_BACKEND=firestore` (`lib/shared/kv-firestore.ts`, 2026-12-04) · รอ IT สร้าง project `party-challenge` + budget alert
+- [ ] **L-2** Secret Manager (Slack/Sheet) · Firestore Rules = ปฏิเสธทั้งหมด (เข้าผ่าน server เท่านั้น)
 - [ ] **L-3** Load test 100 แท็บ · ทดสอบ Safari iOS / Chrome Android / Edge Windows / Safari macOS
 - [ ] **L-4** ซ้อมจริงกับผู้ใหญ่ที่กังวลเรื่องความโปร่งใส · เตรียม hotspot สำรอง
 

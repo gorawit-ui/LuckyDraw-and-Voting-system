@@ -44,22 +44,36 @@ Handoff เดิม (`costume-vote/SPEC.md` §3) **เคยตัด Vercel �
 - ตัวตนในเดโม (ชื่อที่เลือกตอน login / PIN host / ชื่อที่เข้าห้อง) จำไว้ในเบราว์เซอร์ของเครื่องนั้น — ปิดแท็บแล้วสแกนใหม่ยังเป็นคนเดิม
 - ถ้า build ไม่ผ่าน: ดู log ในแท็บ Deployments → ตรวจ Node.js Version ใน Settings → General เป็น 20.x ขึ้นไป
 
-## B. Cloud Run (ตัวจริง)
+## B. Google Cloud — Cloud Run + Firestore (ตัวจริง)
+โค้ดพร้อมแล้ว: ตั้ง `STORE_BACKEND=firestore` เมื่อไหร่ server จะเก็บข้อมูลใน Firestore แทน Redis/memory (`lib/shared/kv-firestore.ts`) หน้าเว็บไม่ต้องแก้
+
+### B1. ขอจาก IT (พี่ทิม)
+- สร้าง project ใหม่ ID `party-challenge` (ชื่อที่แสดง `Party-challenge`) ผูก Billing บริษัท
+- ให้สิทธิ์ **Editor** ใน project นี้กับบัญชีบริษัทของคนที่ดูแล (ต้องมีสิทธิ์นี้ถึงจะเปิด API เองได้)
+- ตั้ง Budget alert (เช่น $5/เดือน) — ปกติบิลใกล้ 0 เพราะ Cloud Run ปิดเองเมื่อไม่มีคนใช้
+
+### B2. ตั้งค่าครั้งแรก (ทำเอง ~5 นาที ใน Cloud Shell)
 ```bash
-gcloud run deploy party-challenge \
-  --source . \
-  --region asia-southeast1 \
-  --allow-unauthenticated \
-  --min-instances=0 --max-instances=3 \
-  --cpu-throttling \
-  --memory=512Mi
+git clone https://github.com/gorawit-ui/LuckyDraw-and-Voting-system && cd LuckyDraw-and-Voting-system
+PROJECT=party-challenge bash scripts/gcloud-setup.sh
 ```
-- `--source .` ใช้ `Dockerfile` ใน repo (Next.js standalone)
-- `--min-instances=0` + `--cpu-throttling` (request-based billing) → เปิดทิ้งทั้งปีบิล ≈ 0
-- เปิด max-instances > 1 ได้เพราะ state อยู่ใน Firestore (ไม่ใช่ memory แบบต้นแบบเดิม)
-- วันงาน: ตั้ง `--min-instances=1` ชั่วคราวกัน cold start แล้วลดกลับเป็น 0 หลังงาน
-- ตั้ง budget alert $1/เดือน · Artifact Registry cleanup policy เก็บ 2–3 image ล่าสุด
-- Secrets (Slack, Firebase admin, Sheet logger) → Secret Manager แล้ว `--set-secrets`
+สคริปต์ทำ: เปิด API (Cloud Run, Cloud Build, Artifact Registry, Firestore, Secret Manager) · สร้าง Firestore Native `asia-southeast1` · สร้าง service account `party-challenge-web` (role Cloud Datastore User, ไม่มีไฟล์ key) · เปิดลบข้อมูลเก่าอัตโนมัติ (field `expireAt` = 90 วันหลังแก้ล่าสุด)
+
+### B3. Deploy (ทุกครั้งที่แก้โค้ด)
+```bash
+PROJECT=party-challenge bash scripts/deploy-cloudrun.sh
+```
+- ได้ลิงก์ `https://party-challenge-xxxx.asia-southeast1.run.app` — เปิด `/checkin/host` ถ้า**ไม่มี**แถบเตือนเรื่อง Firestore = ต่อสำเร็จ
+- `--min-instances=0` + `--cpu-throttling` → ไม่มีคนใช้ไม่เสียเงิน · วันงานใช้ `MIN=1` กันเปิดหน้าแรกช้า แล้ว deploy กลับเป็น 0
+- ถ้า `--allow-unauthenticated` ถูกบล็อก (นโยบายองค์กร "Domain restricted sharing") ให้ IT อนุญาตเฉพาะ service นี้ ไม่งั้นมือถือพนักงานเปิดไม่ได้
+- Firestore: เว็บเข้าผ่าน server เท่านั้น → Security Rules ปล่อยค่าเริ่มต้น "ปฏิเสธทั้งหมด" ได้เลย
+- ข้อมูล: 1 store = 1 document ใน `pc_state` (event, gacha, vote, wheel) · ใหญ่เกิน ~0.9 MB (รูปผู้ประกวด) แบ่งเก็บใน `pc_state/{name}/parts`
+- ค่าอ่าน Firestore: server จำ rev ไว้ 0.3 วินาที → จำนวนครั้งอ่านขึ้นกับจำนวน instance ไม่ใช่จำนวนมือถือ (ราว 3–7 ครั้ง/วินาที/instance ระหว่างมีคนเปิด)
+- ภายหลัง: Secrets (Slack, Sheet logger) → Secret Manager แล้ว `--set-secrets` + ให้ service account role Secret Manager Secret Accessor
+- Artifact Registry: ตั้ง cleanup policy เก็บ 2–3 image ล่าสุด (repo `cloud-run-source-deploy`)
+
+### ทดสอบ Firestore ในเครื่อง (ไม่บังคับ)
+ใช้ Firestore emulator แล้วตั้ง `FIRESTORE_EMULATOR_HOST=localhost:8080 GOOGLE_CLOUD_PROJECT=demo-party npm run dev` — มี env นี้แล้วจะใช้ Firestore อัตโนมัติ
 
 ## A2. ทดสอบมือถือในวง Wi-Fi เดียวกัน (ไม่ต้องขึ้น Vercel)
 ```bash

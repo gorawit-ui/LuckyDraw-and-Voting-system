@@ -1,17 +1,20 @@
 /**
- * ที่เก็บ state ฝั่ง server (ใช้ระหว่าง demo ก่อนย้ายไป Firestore ใน Phase 4)
+ * ที่เก็บ state ฝั่ง server — เลือกอัตโนมัติจาก env:
+ * - STORE_BACKEND=firestore (หรือมี FIRESTORE_EMULATOR_HOST) → Firestore (Google Cloud / Cloud Run) ดู kv-firestore.ts
  * - มี KV_REST_API_URL/TOKEN หรือ UPSTASH_REDIS_REST_URL/TOKEN → Upstash Redis (ใช้บน Vercel)
  * - ไม่มี → เก็บในหน่วยความจำของ process (ใช้กับ npm run dev/start ในเครื่อง — ทุกเครื่องในวง LAN เห็นข้อมูลเดียวกัน)
  * ข้อมูลหมดอายุเองใน 7 วัน (demo ไม่มีข้อมูลจริง)
  */
 export type Snap = { rev: number; json: string };
 export type Backend = {
-  kind: 'redis' | 'memory';
+  kind: 'redis' | 'memory' | 'firestore';
   rev(name: string): Promise<number>;
   get(name: string): Promise<Snap | null>;
   /** เขียนเฉพาะเมื่อ rev ยังเป็น prevRev (กันสองคนกดพร้อมกันแล้วทับกัน) */
   cas(name: string, prevRev: number, json: string): Promise<boolean>;
 };
+
+import { firestoreBackend } from './kv-firestore';
 
 const TTL = 60 * 60 * 24 * 7;
 const kRev = (n: string) => `pc:${n}:rev`;
@@ -56,6 +59,7 @@ function memoryBackend(): Backend {
 let backend: Backend | null = null;
 export function kv(): Backend {
   if (backend) return backend;
+  if (process.env.STORE_BACKEND === 'firestore' || process.env.FIRESTORE_EMULATOR_HOST) return (backend = firestoreBackend());
   const url = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
   const token = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
   backend = url && token ? redisBackend(url.replace(/\/$/, ''), token) : memoryBackend();

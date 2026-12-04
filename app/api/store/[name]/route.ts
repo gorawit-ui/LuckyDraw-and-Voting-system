@@ -3,7 +3,7 @@
  *   GET  /api/store/gacha?rev=12  → 204 ถ้ายังไม่มีอะไรเปลี่ยน (รวม store ที่อ่านประกอบ), ไม่งั้นได้ { rev, state }
  *   POST /api/store/gacha { action, args, ctx } → รันกติกาที่ server แล้วบันทึกแบบกันชนกัน (compare-and-set)
  * rev ที่ส่งให้หน้าเว็บ = rev ของ store นี้ + rev ของ store ที่อ่านประกอบ (เปลี่ยนเมื่ออันใดอันหนึ่งเปลี่ยน)
- * ตอนขึ้น Google Cloud (Phase 4) ให้แทนที่ kv() ด้วย Firestore transaction + ctx จาก Slack session
+ * ที่เก็บข้อมูลเลือกใน kv(): Firestore บน Google Cloud (STORE_BACKEND=firestore) · Redis บน Vercel · memory ในเครื่อง · Phase 4 เหลือเปลี่ยน ctx เป็น Slack session
  */
 import { NextResponse } from 'next/server';
 import { kv } from '@/lib/shared/kv';

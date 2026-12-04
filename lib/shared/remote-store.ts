@@ -1,13 +1,13 @@
 'use client';
 /**
  * ฝั่งเบราว์เซอร์: อ่าน state จาก /api/store/[name] (ถามทุก ~1 วินาที ได้คำตอบสั้นๆ ถ้ายังไม่เปลี่ยน) และส่ง action ไปให้ server ตัดสิน
- * ทุกเครื่อง (มือถือ/คอม/จอเวที) จึงเห็นข้อมูลชุดเดียวกัน · Phase 4 เปลี่ยนเป็น Firestore onSnapshot ได้โดยไม่แตะหน้าเว็บ
+ * ทุกเครื่อง (มือถือ/คอม/จอเวที) จึงเห็นข้อมูลชุดเดียวกัน · บน Google Cloud server อ่าน/เขียน Firestore ให้ (หน้าเว็บไม่ต้องรู้)
  */
 import { useSyncExternalStore } from 'react';
 import { syncClock } from './clock';
 import { fail, type Out } from './result';
 
-type Backend = 'redis' | 'memory';
+type Backend = 'redis' | 'memory' | 'firestore';
 export type Conn = { online: boolean; backend: Backend | null };
 
 export function createRemoteStore<T>(name: string, opts: { ctx: () => Record<string, unknown> }) {
