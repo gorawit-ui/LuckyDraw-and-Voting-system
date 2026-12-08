@@ -17,6 +17,12 @@ export const displayName = (p: { nick: string; full: string; team: string }) => 
 /** ตัวตนที่ใช้ข้ามเกม (โหวต ฯลฯ): ผูกกับรายชื่อพนักงานถ้ามี — Phase 4 จะผูก Slack user ID ที่ระดับเดียวกัน */
 export const userIdOf = (a: Pick<Attendee, 'id' | 'personId'>) => a.personId ?? a.id;
 
+/** งานที่เงียบเกินนี้ (ไม่มีลงทะเบียน/host ใช้งาน) ถือว่าจบแล้ว — ใครก็เริ่มงานใหม่ได้ ไม่ต้องใช้ PIN */
+export const STALE_MS = 6 * 60 * 60 * 1000;
+export const lastActivity = (s: Pick<EventState, 'createdAt' | 'touchedAt' | 'attendees'>) =>
+  Math.max(s.createdAt || 0, s.touchedAt || 0, ...s.attendees.map((a) => a.at || 0));
+export const isStale = (s: Pick<EventState, 'createdAt' | 'touchedAt' | 'attendees'>, now: number) => now - lastActivity(s) > STALE_MS;
+
 export const isLucky = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= LUCKY_MIN && (n as number) <= LUCKY_MAX;
 export const luckyTaken = (s: Pick<EventState, 'attendees'>, n: number) => s.attendees.some((m) => m.lucky === n);
 export const personTaken = (s: Pick<EventState, 'attendees'>, personId: string) => s.attendees.some((m) => m.personId === personId);

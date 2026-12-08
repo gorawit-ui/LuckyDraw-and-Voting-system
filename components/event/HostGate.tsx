@@ -2,7 +2,9 @@
 import { useState } from 'react';
 import ConnBanner from '@/components/ConnBanner';
 import Toast from '@/components/vote/Toast';
+import { isStale } from '@/lib/event/logic';
 import { eventApi, useEvent } from '@/lib/event/store';
+import { serverNow } from '@/lib/shared/clock';
 import type { Result } from '@/lib/shared/result';
 import { useToast } from '@/lib/vote/hooks';
 
@@ -15,6 +17,8 @@ export default function HostGate({ title, children }: { title: string; children:
   const [toast, show] = useToast();
   const [p, setP] = useState('');
   const run = async (x: Promise<Result>) => { const r = await x; show(r.ok ? r.msg ?? '' : r.error); };
+  const stale = !!state && state.attendees.length > 0 && isStale(state, serverNow());
+  const locked = !!state && state.attendees.length > 0 && !stale;
   if (!ready || !state) return <main className="container py-5 text-center text-cream"><div className="spinner-border" /></main>;
   if (isHost) return <>
     {/* PIN ติดหัวจอทุกหน้า host — ทีมงานหาเจอตลอด (ฟีดแบ็ก 2026-12-08) */}
@@ -35,13 +39,16 @@ export default function HostGate({ title, children }: { title: string; children:
           <input className="form-control" inputMode="numeric" placeholder="PIN ของงาน (4 หลัก)" aria-label="PIN ของงาน" value={p} onChange={(e) => setP(e.target.value)} />
           <button type="submit" className="btn btn-pop text-nowrap">เข้าเป็น host</button>
         </form>
-        <button type="button" className="btn btn-pop btn-pop-green w-100" disabled={state.attendees.length > 0}
-          onClick={() => void run(eventApi.startEvent())}>
+        {stale && <div className="alert alert-warning border-2 border-dark small mb-2">
+          <i className="bi bi-hourglass-bottom me-1" />งาน {state.id} ไม่มีความเคลื่อนไหวเกิน 6 ชม. ถือว่าจบแล้ว — เริ่มงานใหม่ได้เลยโดยไม่ต้องใช้ PIN เดิม (ข้อมูลเก่าจะถูกล้าง)
+        </div>}
+        <button type="button" className="btn btn-pop btn-pop-green w-100" disabled={locked}
+          onClick={() => { if (!state.attendees.length || confirm(`ล้างข้อมูลงาน ${state.id} (ลงทะเบียน ${state.attendees.length} คน) แล้วเริ่มงานใหม่?`)) void run(eventApi.startEvent()); }}>
           <i className="bi bi-plus-circle me-1" />เริ่มงานใหม่ (ได้ PIN ใหม่)
         </button>
         <p className="small mt-3 mb-0">
-          <i className="bi bi-info-circle me-1" />PIN เดียวใช้ได้ทุกหน้า host ดูได้บนหน้า host ของเครื่องที่เริ่มงาน
-          {state.attendees.length > 0 && ' · มีคนลงทะเบียนแล้ว จึงเริ่มงานใหม่ได้เฉพาะ host'}
+          <i className="bi bi-info-circle me-1" />PIN อยู่ที่แถบบนสุดของหน้า host บนเครื่องที่เข้าเป็น host แล้ว
+          {locked && ' · งานนี้มีคนลงทะเบียนแล้ว เริ่มงานใหม่ได้เฉพาะ host (หรือเมื่องานเงียบเกิน 6 ชม.)'}
           {' '}· ของจริงจะเข้าด้วย Slack
         </p>
       </div>

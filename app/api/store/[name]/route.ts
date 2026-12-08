@@ -78,6 +78,8 @@ export async function POST(req: Request, { params }: Params) {
       def.hydrate?.(state as never, deps);
       let result;
       if (action === 'factoryReset') {
+        // ของจริง (Firestore) ห้ามล้างแบบไม่ต้องเป็น host — ใช้ "จบงาน · ล้างข้อมูล" ที่หน้า host ลงทะเบียนแทน
+        if (kv().kind === 'firestore') return json({ result: fail('ใช้ได้เฉพาะ demo — จบงานที่หน้า host ลงทะเบียน') }, 403);
         // demo: ล้างกลับเป็นข้อมูลตัวอย่าง (ไม่ต้องเป็น host — ใช้ตอนทดสอบ)
         Object.keys(state).forEach((k) => delete state[k]);
         Object.assign(state, def.seed());

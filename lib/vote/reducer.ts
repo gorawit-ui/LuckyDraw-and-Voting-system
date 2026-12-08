@@ -20,6 +20,11 @@ export const voteSeed = seedState;
 /** ผู้ใช้ = คนที่ลงทะเบียนเข้างาน · people = รายชื่อพนักงาน + คนที่ host ลงแทน (คำนวณสดทุกครั้ง) */
 export function voteHydrate(s: VoteState, deps: Deps) {
   const ev = deps.event;
+  // host จบงาน/เริ่มงานใหม่ (รหัสงานเปลี่ยน) → ล้างผู้ประกวดและคะแนนของงานเก่า (ชื่องาน/เวลาโหวตยังอยู่)
+  if (ev && s.partyId !== ev.id) {
+    if (s.partyId) for (const e of s.events) Object.assign(e, { contestants: [], votes: [], runoffs: [], regClosed: false, status: 'registration', endsAt: null, revealStep: 0 });
+    s.partyId = ev.id;
+  }
   s.users = (ev?.attendees ?? []).map((a) => ({
     id: userIdOf(a), name: a.nick || a.full, dept: a.team, isManager: a.committee, isHost: false,
   }));

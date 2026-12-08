@@ -73,15 +73,24 @@ function Inner() {
               <Link href="/lucky/wheel" className="btn btn-pop"><i className="bi bi-bullseye me-1" />วงล้อของขวัญบริษัท (iPad)</Link>
               <Link href="/lucky/gacha/host" className="btn btn-pop"><i className="bi bi-gift me-1" />host จับฉลากของขวัญ</Link>
               <Link href="/vote/admin" className="btn btn-pop"><i className="bi bi-heart-fill me-1" />หลังบ้าน Fashion Vote</Link>
-              <button type="button" className="btn btn-sm btn-pop btn-pop-cream mt-2" onClick={() => setAsk(true)}><i className="bi bi-arrow-counterclockwise me-1" />เริ่มงานใหม่</button>
             </div>
+          </div>
+          {/* จบงาน: ล้างข้อมูลของงานนี้ทุกเกมในปุ่มเดียว (ฟีดแบ็ก 2026-12-08) */}
+          <div className="card-pop p-3 p-md-4 mt-3 end-event-card">
+            <h2 className="h5"><i className="bi bi-flag-fill me-1" />จบงาน</h2>
+            <p className="small mb-2">จบงานแล้ว? ดาวน์โหลด CSV ผลแต่ละเกมเก็บไว้ก่อน แล้วกดปุ่มนี้เพื่อล้างข้อมูลทั้งหมด พร้อมเริ่มงานครั้งต่อไป</p>
+            <button type="button" className="btn btn-pop btn-pop-red w-100" onClick={() => setAsk(true)}>
+              <i className="bi bi-arrow-counterclockwise me-1" />จบงาน · ล้างข้อมูลเริ่มงานใหม่
+            </button>
           </div>
         </div>
       </div>
-      <Modal open={ask} onClose={() => setAsk(false)} title="เริ่มงานใหม่?"
+      <Modal open={ask} onClose={() => setAsk(false)} title="จบงานและล้างข้อมูล?"
         footer={<><button type="button" className="btn btn-pop btn-pop-cream" onClick={() => setAsk(false)}>ยกเลิก</button>
-          <button type="button" className="btn btn-pop btn-pop-red" onClick={() => { setAsk(false); void run(eventApi.startEvent()); }}>เริ่มงานใหม่</button></>}>
-        การลงทะเบียน ผลจับฉลาก และผลวงล้อของงานนี้จะถูกล้าง · ได้ PIN และรหัสกรรมการใหม่ · รายชื่อพนักงานยังอยู่
+          <button type="button" className="btn btn-pop btn-pop-red" onClick={() => { setAsk(false); void run(eventApi.startEvent()); }}>ล้างข้อมูล เริ่มงานใหม่</button></>}>
+        <p className="mb-2"><b>จะถูกล้าง:</b> การลงทะเบียนทั้งหมด · ผลจับฉลากของขวัญ · ผลวงล้อ · ผู้ประกวดและคะแนน Fashion Vote</p>
+        <p className="mb-2"><b>ยังอยู่:</b> รายชื่อพนักงาน · รายการของขวัญวงล้อ · ชื่องานโหวต</p>
+        <p className="mb-0 small">ได้รหัสงาน PIN และรหัสกรรมการใหม่ · ย้อนกลับไม่ได้ — ดาวน์โหลด CSV ก่อนถ้ายังไม่ได้เก็บ</p>
       </Modal>
       <Toast msg={toast} />
     </main>

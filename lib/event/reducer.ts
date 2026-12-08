@@ -4,7 +4,7 @@
  * host ใน demo ยืนยันตัวด้วย PIN ของงาน · Phase 4 เพิ่ม Sign in with Slack (ผูก Slack ID กับรายชื่อ)
  */
 import { fail, ok, type Out } from '@/lib/shared/result';
-import { cleanName, displayName, isLucky, LUCKY_MAX, LUCKY_MIN, luckyTaken, nameTaken, parseRoster, personTaken } from './logic';
+import { cleanName, displayName, isLucky, isStale, LUCKY_MAX, LUCKY_MIN, luckyTaken, nameTaken, parseRoster, personTaken } from './logic';
 import { SAMPLE_ROSTER } from './sample-roster';
 import type { Attendee, EventState } from './types';
 
@@ -25,7 +25,7 @@ export const eventSeed = (): EventState => ({
 export const isHostOf = (s: Pick<EventState, 'id' | 'hostPin'>, host: HostAuth | undefined) => !!host && host.eventId === s.id && host.pin === s.hostPin;
 const hostData = (s: EventState) => ({ eventId: s.id, pin: s.hostPin, code: s.committeeCode });
 const hostOnly = (fn: (s: EventState, args: unknown[], ctx: EventCtx) => Out | Promise<Out>): Action => (s, args, ctx) =>
-  isHostOf(s, ctx.host) ? fn(s, args, ctx) : fail('เฉพาะ host ของงานนี้ — ใส่ PIN ของงานก่อน');
+  isHostOf(s, ctx.host) ? (s.touchedAt = ctx.now, fn(s, args, ctx)) : fail('เฉพาะ host ของงานนี้ — ใส่ PIN ของงานก่อน');
 const str = (x: unknown) => (typeof x === 'string' ? x : '');
 
 const luckyError = (s: EventState, n: unknown) =>
@@ -55,14 +55,16 @@ function makeAttendee(s: EventState, personId: unknown, typed: unknown, lucky: u
 export const eventActions: Record<string, Action> = {
   /** เริ่มงานใหม่: รหัสงาน/PIN/รหัสกรรมการใหม่ ล้างการลงทะเบียน (รายชื่อพนักงานยังอยู่) */
   startEvent(s, _a, ctx) {
-    if (s.attendees.length && !isHostOf(s, ctx.host)) return fail('มีคนลงทะเบียนในงานนี้แล้ว — ใช้ PIN ของงานเข้าเป็น host ก่อน');
+    if (s.attendees.length && !isHostOf(s, ctx.host) && !isStale(s, ctx.now))
+      return fail('งานนี้ยังใช้อยู่ (มีคนลงทะเบียนแล้ว) — ใช้ PIN ของงานเข้าเป็น host ก่อน หรือรอให้งานเงียบเกิน 6 ชม.');
     let id = `EVT-${code(4)}`;
     while (id === s.id) id = `EVT-${code(4)}`;
-    Object.assign(s, { id, hostPin: code(4), committeeCode: code(6), attendees: [], createdAt: ctx.now });
+    Object.assign(s, { id, hostPin: code(4), committeeCode: code(6), attendees: [], createdAt: ctx.now, touchedAt: ctx.now });
     return ok('เริ่มงานใหม่แล้ว', hostData(s));
   },
-  claimHost(s, [p]) {
-    if (str(p).trim() !== s.hostPin) return fail('PIN ไม่ถูกต้อง — ดู PIN บนหน้า host ของเครื่องที่เริ่มงาน');
+  claimHost(s, [p], ctx) {
+    if (str(p).trim() !== s.hostPin) return fail('PIN ไม่ถูกต้อง — ดู PIN บนแถบบนสุดของหน้า host เครื่องอื่น');
+    s.touchedAt = ctx.now;
     return ok('เข้าเป็น host แล้ว', hostData(s));
   },
   newCommitteeCode: hostOnly((s) => { s.committeeCode = code(6); return ok('ออกรหัสกรรมการใหม่แล้ว', hostData(s)); }),

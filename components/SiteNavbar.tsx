@@ -1,7 +1,13 @@
 'use client';
 import Link from 'next/link';
+import { Fragment } from 'react';
 import { usePathname } from 'next/navigation';
-import { site, zones } from '@/lib/site';
+import { hostLinks, site, zones, type ZoneLink } from '@/lib/site';
+
+const HEAD = { guest: 'ผู้ร่วมงาน (มือถือ)', stage: 'จอเวที (ทีวี/โปรเจกเตอร์)' } as const;
+const Item = ({ l }: { l: ZoneLink }) => (
+  <li><Link href={l.href} className="dropdown-item"><i className={`bi ${l.icon} me-2`} />{l.label}</Link></li>
+);
 
 export default function SiteNavbar() {
   const path = usePathname();
@@ -25,21 +31,32 @@ export default function SiteNavbar() {
             </li>
             {zones.map((z) => (
               <li key={z.key} className="nav-item dropdown">
-                <a href="#" className={`nav-link dropdown-toggle ${path.startsWith(z.href) ? 'active' : ''}`}
+                <a href="#" className={`nav-link dropdown-toggle ${path === z.href || z.links.some((l) => l.group !== 'host' && path === l.href) ? 'active' : ''}`}
                   role="button" data-bs-toggle="dropdown" aria-expanded="false">
                   <span className="me-1">{z.emoji}</span>{z.title}
                 </a>
                 <ul className="dropdown-menu dropdown-menu-end">
-                  {z.links.map((l) => (
-                    <li key={l.href}>
-                      <Link href={l.href} className="dropdown-item">
-                        <i className={`bi ${l.icon} me-2`} />{l.label}
-                      </Link>
-                    </li>
+                  {(['guest', 'stage'] as const).map((g, i) => (
+                    <Fragment key={g}>
+                      {i > 0 && <li><hr className="dropdown-divider" /></li>}
+                      <li><h6 className="dropdown-header">{HEAD[g]}</h6></li>
+                      {z.links.filter((l) => l.group === g).map((l) => <Item key={l.href} l={l} />)}
+                    </Fragment>
                   ))}
                 </ul>
               </li>
             ))}
+            {/* หลังบ้าน host ทุกเกมรวมไว้เมนูเดียว (ฟีดแบ็ก 2026-12-08) */}
+            <li className="nav-item dropdown">
+              <a href="#" className={`nav-link dropdown-toggle ${hostLinks.some((l) => path === l.href) ? 'active' : ''}`}
+                role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                <i className="bi bi-shield-lock-fill me-1" />หลังบ้าน host
+              </a>
+              <ul className="dropdown-menu dropdown-menu-end">
+                <li><h6 className="dropdown-header">ใช้ PIN ของงานเดียวกันทุกหน้า</h6></li>
+                {hostLinks.map((l, i) => <Item key={l.href} l={{ ...l, label: `${i + 1}. ${l.label}` }} />)}
+              </ul>
+            </li>
           </ul>
         </div>
       </div>

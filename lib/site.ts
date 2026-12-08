@@ -16,7 +16,8 @@ export const site = {
   logo: '/brand/logo.webp' as string | null,
 };
 
-export type ZoneLink = { href: string; label: string; icon: string; note?: string; mascot?: string };
+/** group: guest = มือถือผู้ร่วมงาน · stage = จอทีวี/โปรเจกเตอร์ · host = หลังบ้าน (เมนูรวม hostLinks) */
+export type ZoneLink = { href: string; label: string; icon: string; note?: string; mascot?: string; group: 'guest' | 'stage' | 'host' };
 export type Zone = {
   key: 'lucky' | 'vote';
   href: string;
@@ -41,14 +42,13 @@ export const zones: Zone[] = [
     packClass: 'pack-lucky',
     tag: '2 เกม',
     links: [
-      { href: '/checkin', label: 'ลงทะเบียนเข้างาน', icon: 'bi-ticket-perforated', note: 'สแกนครั้งเดียว ใช้ทุกเกม' },
-      { href: '/lucky/wheel', label: 'วงล้อของขวัญบริษัท', icon: 'bi-bullseye', note: 'host ถือ iPad · ผู้โชคดีเลือกของเอง', mascot: '/brand/mascot/wheel.webp' },
-      { href: '/lucky/wheel/stage', label: 'วงล้อ · จอเวที', icon: 'bi-easel' },
-      { href: '/lucky/gacha', label: 'ตู้กาชาปอง', icon: 'bi-gift', note: 'มือถือทุกคน · จับฉลากของขวัญด้วย Lucky Number', mascot: '/brand/mascot/gacha.webp' },
-      { href: '/lucky/gacha/host', label: 'กาชาปอง · host', icon: 'bi-sliders' },
-      { href: '/checkin/host', label: 'host ลงทะเบียน / ลงแทน', icon: 'bi-person-lines-fill' },
-      { href: '/lucky/gacha/stage', label: 'กาชาปอง · จอเวที', icon: 'bi-easel' },
-      { href: '/lucky/verify', label: 'ตรวจผลด้วยตัวเอง', icon: 'bi-shield-check' },
+      { group: 'guest', href: '/checkin', label: 'ลงทะเบียนเข้างาน', icon: 'bi-ticket-perforated', note: 'สแกนครั้งเดียว ใช้ทุกเกม' },
+      { group: 'guest', href: '/lucky/gacha', label: 'ตู้กาชาปอง', icon: 'bi-gift', note: 'มือถือทุกคน · จับฉลากของขวัญด้วย Lucky Number', mascot: '/brand/mascot/gacha.webp' },
+      { group: 'guest', href: '/lucky/verify', label: 'ตรวจผลด้วยตัวเอง', icon: 'bi-shield-check' },
+      { group: 'stage', href: '/lucky/wheel/stage', label: 'วงล้อ · จอเวที', icon: 'bi-easel' },
+      { group: 'stage', href: '/lucky/gacha/stage', label: 'กาชาปอง · จอเวที', icon: 'bi-easel' },
+      { group: 'host', href: '/lucky/wheel', label: 'วงล้อของขวัญบริษัท', icon: 'bi-bullseye', note: 'host ถือ iPad · เลือกของแล้วหมุน', mascot: '/brand/mascot/wheel.webp' },
+      { group: 'host', href: '/lucky/gacha/host', label: 'กาชาปอง · host', icon: 'bi-sliders' },
     ],
     prototype: '/prototypes/lucky-wheel-gacha.html',
   },
@@ -62,11 +62,16 @@ export const zones: Zone[] = [
     packClass: 'pack-vote',
     tag: 'LIVE',
     links: [
-      { href: '/vote', label: 'โหวต / สมัครประกวด', icon: 'bi-phone', note: 'มือถือ (ลงทะเบียนเข้างานก่อน)' },
-      { href: '/vote/stage', label: 'จอเวที', icon: 'bi-easel', note: 'โปรเจกเตอร์' },
-      { href: '/vote/admin', label: 'หลังบ้าน Host', icon: 'bi-sliders', note: 'host เท่านั้น' },
-      { href: '/checkin/host', label: 'host ลงทะเบียน / กรรมการ', icon: 'bi-person-lines-fill' },
+      { group: 'guest', href: '/vote', label: 'โหวต / สมัครประกวด', icon: 'bi-phone', note: 'มือถือ (ลงทะเบียนเข้างานก่อน)' },
+      { group: 'stage', href: '/vote/stage', label: 'Fashion Vote · จอเวที', icon: 'bi-easel', note: 'โปรเจกเตอร์' },
+      { group: 'host', href: '/vote/admin', label: 'Fashion Vote · หลังบ้าน', icon: 'bi-sliders', note: 'host เท่านั้น' },
     ],
     prototype: '/prototypes/costume-vote.html',
   },
+];
+
+/** เมนูหลังบ้าน host รวมที่เดียว เรียงตามลำดับใช้งานในงาน */
+export const hostLinks: ZoneLink[] = [
+  { group: 'host', href: '/checkin/host', label: 'ลงทะเบียน · รายชื่อ · กรรมการ · จบงาน', icon: 'bi-person-lines-fill' },
+  ...zones.flatMap((z) => z.links.filter((l) => l.group === 'host')),
 ];

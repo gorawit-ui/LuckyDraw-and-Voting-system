@@ -28,4 +28,5 @@ export type EventState = {
   roster: Person[];
   attendees: Attendee[];
   createdAt: number;
+  touchedAt?: number; // host/ลงทะเบียนล่าสุด — งานเงียบเกิน STALE_MS ใครก็เริ่มงานใหม่ได้ (กันลืม PIN)
 };

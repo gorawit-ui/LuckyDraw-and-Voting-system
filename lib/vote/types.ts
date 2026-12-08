@@ -65,6 +65,8 @@ export type VoteState = {
   people: Person[];
   events: VoteEvent[];
   activeEventId: string;
+  /** รหัสงานกิจกรรม (lib/event) ที่ข้อมูลโหวตนี้เป็นของ — host เริ่มงานใหม่ → ล้างผู้ประกวด/คะแนน */
+  partyId?: string;
 };
 
 export const STATUS_LABEL: Record<EventStatus, string> = {
