@@ -6,7 +6,6 @@ import type { Spin, WheelState } from './types';
 /** เวลาที่ทุกเครื่องใช้หมุน (ms) */
 export const SPIN_LEAD = 700; // เผื่อให้ทุกเครื่องได้รับคำสั่งก่อนเริ่ม
 export const SPIN_MS = 5200;
-export const GIFT_MS = 3600;
 
 /** คนที่ยังมีสิทธิ์ลุ้น: ลงทะเบียนแล้ว · ยังไม่ได้รางวัล · ไม่ได้ถูกข้าม (ยังไม่มีใครลงทะเบียน = ใช้รายชื่อพิมพ์เอง) */
 export function wheelPool(s: WheelState, ev: EventState | null | undefined) {
@@ -19,12 +18,11 @@ export function wheelPool(s: WheelState, ev: EventState | null | undefined) {
 }
 export const giftsLeft = (s: WheelState) => s.gifts.filter((g) => !g.winnerId);
 
-export type WheelPhase = 'idle' | 'spinning' | 'name' | 'gift' | 'done';
+export const selectedGift = (s: WheelState) => s.gifts.find((g) => g.id === s.selected && !g.winnerId) ?? null;
+
+export type WheelPhase = 'idle' | 'spinning' | 'done';
 /** สถานะตามเวลา — ทุกเครื่องคำนวณได้ตรงกันจาก spin + นาฬิกา server */
 export function wheelPhase(spin: Spin | null, now: number): WheelPhase {
   if (!spin) return 'idle';
-  if (now < spin.startAt + SPIN_MS) return 'spinning';
-  if (!spin.winId) return 'name';
-  if (spin.giftAt != null && now < spin.giftAt + GIFT_MS) return 'gift';
-  return 'done';
+  return now < spin.startAt + SPIN_MS ? 'spinning' : 'done';
 }

@@ -1,40 +1,32 @@
 'use client';
-import Link from 'next/link';
 import { useEffect, useRef } from 'react';
 import ContestantArt from '@/components/vote/ContestantArt';
 import { burst } from '@/lib/fx';
 import { MASCOT } from '@/lib/site';
 import { useNow } from '@/lib/vote/hooks';
-import { approved, fmtCountdown, isOpen, stats, tally } from '@/lib/vote/logic';
+import { approved, ballot, currentRunoff, fmtCountdown, isOpen, stats, tally, teamLabel } from '@/lib/vote/logic';
 import { useVote, voteApi } from '@/lib/vote/mock-store';
 
 /**
  * จอเวที (โปรเจกเตอร์) — ระหว่างโหวตโชว์แค่จำนวนคนโหวต + เวลา (ไม่โชว์คะแนน)
- * ปิดแล้ว host เปิดผลทีละอันดับจากท้ายขึ้นมา: Space / → / PageDown = ถัดไป · ← = ย้อน
- * ของจริง: จอนี้ subscribe Firestore ตรงจากเบราว์เซอร์ (ไม่ผ่าน Cloud Run → บิล 0)
+ * ปิดแล้ว host กดเปิดผลทีละอันดับจากหน้าหลังบ้าน (/vote/admin) — จอนี้แสดงอย่างเดียว ไม่มีปุ่มควบคุม (ฟีดแบ็ก 2026-12-08)
+ * ปิดรับสมัครแล้ว: เลิกโชว์ประกาศรับสมัคร โชว์ผู้ประกวดแทน · คะแนนเท่ากัน: โชว์รอบตัดสิน
  */
 export default function StageApp() {
-  const { ready, state, event, isHost } = useVote();
+  const { ready, state, event } = useVote();
   const now = useNow(250);
-  const host = isHost;
   const lastStep = useRef<number | null>(null);
 
   useEffect(() => {
-    if (event?.status === 'voting' && event.endsAt && now >= event.endsAt) void voteApi.autoCloseIfExpired();
+    if ((event?.status === 'voting' || event?.status === 'runoff') && event.endsAt && now >= event.endsAt) void voteApi.autoCloseIfExpired();
   }, [now, event]);
 
-  // คีย์ลัด (host เท่านั้น) — รีโมตพรีเซนต์ใช้ได้
+  // F = เต็มจอ (ไม่มีคีย์ควบคุมผล — host กดจากหลังบ้าน)
   useEffect(() => {
-    if (!host) return;
-    const k = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement).closest('input,textarea,button,a')) return;
-      if ([' ', 'ArrowRight', 'PageDown', 'Enter'].includes(e.key)) { e.preventDefault(); voteApi.revealNext(); }
-      if (['ArrowLeft', 'PageUp', 'Backspace'].includes(e.key)) { e.preventDefault(); voteApi.revealPrev(); }
-      if (e.key === 'f') toggleFull();
-    };
+    const k = (e: KeyboardEvent) => { if (e.key === 'f') toggleFull(); };
     addEventListener('keydown', k);
     return () => removeEventListener('keydown', k);
-  }, [host]);
+  }, []);
 
   // พลุเมื่อเปิดอันดับ (ใหญ่สุดตอนอันดับ 1) — ยิงเฉพาะตอนค่าเปลี่ยน ไม่ยิงตอนโหลดหน้า
   const n = event ? approved(event).length : 0;
@@ -59,7 +51,20 @@ export default function StageApp() {
       <div className="stage-inner">
         <div className="stage-title">{event.name}</div>
 
-        {event.status === 'registration' && (
+        {event.status === 'registration' && event.regClosed && (
+          <section className="text-center">
+            <h1 className="stage-big">FASHION WALK</h1>
+            <div className="stage-label mb-3">พบกับผู้เข้าประกวด {approved(event).length} {approved(event).length === 1 ? 'คน' : 'ราย'}</div>
+            <div className="stage-thumbs is-lineup">
+              {approved(event).map((c) => (
+                <figure key={c.id}><ContestantArt c={c} /><figcaption>{c.name}<small>{c.title}</small></figcaption></figure>
+              ))}
+            </div>
+            <p className="stage-sub mt-3">เตรียมโหวตชุดที่ชอบ เปิดโหวตเร็วๆ นี้!</p>
+          </section>
+        )}
+
+        {event.status === 'registration' && !event.regClosed && (
           <section className="text-center">
             <h1 className="stage-big">FASHION WALK</h1>
             <p className="stage-sub">สแกน QR ลงทะเบียน → เปิด Fashion Vote → รอโหวต</p>
@@ -69,6 +74,20 @@ export default function StageApp() {
                 <figure key={c.id}><ContestantArt c={c} /><figcaption>{c.name}</figcaption></figure>
               ))}
             </div>
+          </section>
+        )}
+
+        {event.status === 'runoff' && currentRunoff(event) && (
+          <section className="text-center">
+            <h1 className="stage-big">รอบตัดสิน!</h1>
+            <div className="stage-label mb-3">คะแนนเท่ากัน — โหวตใหม่เฉพาะชุดเหล่านี้ ทุกคนคนละ 1 คะแนน</div>
+            <div className="stage-thumbs is-lineup">
+              {ballot(event).map((c) => (
+                <figure key={c.id}><ContestantArt c={c} /><figcaption>{c.name}<small>{c.title}</small></figcaption></figure>
+              ))}
+            </div>
+            <div className="stage-count mt-3"><span>{st.voted}</span><small> / {st.eligible} คนโหวตแล้ว</small></div>
+            <div className={`stage-timer ${remain < 30_000 ? 'is-hurry' : ''}`}>{isOpen(event, now) ? fmtCountdown(remain) : 'หมดเวลา'}</div>
           </section>
         )}
 
@@ -92,7 +111,7 @@ export default function StageApp() {
                 <div>
                   <div className="stage-label">🏆 ผู้ชนะคือ…</div>
                   <div className="stage-winner-name">{rows[0].c.name}</div>
-                  <div className="stage-sub mb-1">{rows[0].c.title} · {rows[0].c.team}</div>
+                  <div className="stage-sub mb-1">{rows[0].c.title} · {teamLabel(state, rows[0].c)}</div>
                   <div className="stage-sub">{rows[0].points} คะแนน · ขอเสียงปรบมือ!</div>
                 </div>
               </div>
@@ -118,23 +137,7 @@ export default function StageApp() {
         )}
       </div>
 
-      {/* แถบควบคุม (host) */}
       <div className="stage-controls">
-        {host ? (
-          <>
-            {(event.status === 'closed' || event.status === 'revealed') && (
-              <>
-                <button type="button" className="btn btn-pop btn-pop-cream" onClick={() => voteApi.revealPrev()} disabled={event.revealStep === 0}><i className="bi bi-arrow-left" /></button>
-                {!allShown
-                  ? <button type="button" className="btn btn-pop" onClick={() => voteApi.revealNext()}>เปิดอันดับ {rows.length - event.revealStep} <i className="bi bi-arrow-right" /></button>
-                  : <button type="button" className="btn btn-pop btn-pop-cream" onClick={() => voteApi.resetReveal()}><i className="bi bi-arrow-counterclockwise me-1" />รีเซ็ตเล่นใหม่</button>}
-              </>
-            )}
-            <Link href="/vote/admin" className="btn btn-pop btn-pop-cream"><i className="bi bi-sliders" /></Link>
-          </>
-        ) : (
-          <Link href="/vote/admin" className="btn btn-sm btn-pop btn-pop-cream">ใส่ PIN host เพื่อควบคุม</Link>
-        )}
         <button type="button" className="btn btn-pop btn-pop-cream" onClick={toggleFull} title="เต็มจอ (F)"><i className="bi bi-arrows-fullscreen" /></button>
       </div>
     </main>

@@ -3,6 +3,7 @@
  * สมาชิก = ทุกคนที่ลงทะเบียนเข้างาน (lib/event) · ล็อก = ถ่ายรายชื่อไว้ใช้สุ่ม · host = PIN ของงาน
  * สุ่มด้วย lib/fair-draw.ts ครั้งเดียว จากป้าย "เลข ชื่อ" ของทุกคน — หน้าตรวจผลคำนวณซ้ำได้ผลเดียวกัน
  */
+import { timerAction } from '@/lib/shared/timer';
 import type { EventState } from '@/lib/event/types';
 import { drawCircle } from '@/lib/fair-draw';
 import type { Deps } from '@/lib/shared/registry';
@@ -43,7 +44,7 @@ export const gachaActions: Record<string, Action> = {
     if (room.status !== 'drawn') return fail('รอบนี้ยังไม่ได้สุ่ม');
     s.history.unshift({ id: room.id, at: room.createdAt, count: room.members.length });
     s.history = s.history.slice(0, 20);
-    s.room = newRoom(ctx.event.id, ctx.now, room.id);
+    s.room = newRoom(ctx.event.id, ctx.now, room.id); s.timer = null;
     return ok('เริ่มรอบใหม่แล้ว');
   }),
   lock: hostOnly((room, _s, _a, ctx) => {
@@ -62,6 +63,13 @@ export const gachaActions: Record<string, Action> = {
     room.pairs = await drawCircle(room.members.map(labelOf), DRAW_SEED);
     room.status = 'drawn'; room.revealAt = ctx.now + REVEAL_DELAY;
     return ok('สุ่มแล้ว! ทุกเครื่องกำลังเปิดแคปซูลพร้อมกัน');
+  }),
+  /** นับถอยหลังบนจอทีวี: [op, นาที] op = start | pause | resume | clear */
+  timer: hostOnly((_room, s, [op, min], ctx) => {
+    const t = timerAction(s.timer, String(op), min, ctx.now);
+    if (typeof t === 'string') return fail(t);
+    s.timer = t;
+    return ok();
   }),
   setSheet: hostOnly((room, _s, [state]) => {
     if (!['sent', 'local', 'failed'].includes(String(state))) return fail('bad');

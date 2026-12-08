@@ -4,6 +4,7 @@
  * ผล: "จับได้ชื่อใคร ได้ของขวัญของคนนั้น"
  */
 import type { Attendee } from '@/lib/event/types';
+import type { Timer } from '@/lib/shared/timer';
 
 export type GachaStatus = 'open' | 'locked' | 'drawn';
 export type Member = Attendee;
@@ -22,4 +23,8 @@ export type Room = {
   createdAt: number;
 };
 
-export type GachaState = { v: 3; room: Room | null; history: { id: string; at: number; count: number }[] };
+export type GachaState = {
+  v: 3; room: Room | null; history: { id: string; at: number; count: number }[];
+  /** นับถอยหลังบนจอทีวี (เวลาเดินไปแลกของขวัญ) — host ตั้งเอง */
+  timer?: Timer | null;
+};

@@ -3,7 +3,10 @@
  *   users/{slackId} · events/{id} · events/{id}/contestants/{id} · events/{id}/votes/{slackId}
  * mock เก็บซ้อนกันใน object เดียว แต่ shape แต่ละ record เหมือนของจริง
  */
-export type EventStatus = 'registration' | 'voting' | 'closed' | 'revealed';
+import type { Person } from '@/lib/event/types';
+
+/** runoff = โหวตรอบตัดสินเฉพาะคนที่คะแนนเท่ากัน (ทุกคนคนละ 1 คะแนน รวมกรรมการ) */
+export type EventStatus = 'registration' | 'voting' | 'closed' | 'runoff' | 'revealed';
 
 /** ผู้มีสิทธิ์โหวต = คนที่ลงทะเบียนเข้างานแล้ว (คำนวณจาก lib/event ทุกครั้ง ไม่เก็บซ้ำ) */
 export type User = {
@@ -25,6 +28,8 @@ export type Contestant = {
   status: 'pending' | 'approved';
   slackId: string | null; // ผูกกับคนในรายชื่อ (ผู้สมัครเดี่ยว) — ทีมอาจไม่ผูก · Phase 4 = Slack ID
   kind?: 'solo' | 'team'; // ประกวดเดี่ยว / ทีม
+  /** สมาชิก (รหัสในรายชื่อพนักงาน) — แผนกของผู้ประกวด = แผนกของสมาชิกทุกคน (ทีมข้ามแผนกได้หลายแผนก) */
+  members?: string[];
   createdAt: number;
 };
 
@@ -35,6 +40,9 @@ export type Vote = {
   at: number;
 };
 
+/** โหวตรอบตัดสิน 1 ครั้ง — เฉพาะผู้ประกวดใน ids · ทุกคนโหวตได้ 1 ครั้ง น้ำหนัก 1 */
+export type Runoff = { id: string; ids: string[]; votes: Vote[]; at: number };
+
 export type VoteEvent = {
   id: string;
   name: string;
@@ -42,6 +50,9 @@ export type VoteEvent = {
   durationMin: number;
   endsAt: number | null;
   revealStep: number; // จำนวนอันดับที่เปิดแล้ว นับจากท้าย
+  /** host ปิดรับสมัครแล้ว (จอทีวีเลิกโชว์ประกาศรับสมัคร · มือถือเลิกโชว์ฟอร์ม) — เปิดโหวตแล้วปิดอัตโนมัติ */
+  regClosed?: boolean;
+  runoffs?: Runoff[];
   createdAt: number;
   contestants: Contestant[];
   votes: Vote[];
@@ -50,6 +61,8 @@ export type VoteEvent = {
 export type VoteState = {
   v: 2;
   users: User[];
+  /** รายชื่อพนักงาน + คนที่ host ลงแทน (คำนวณจาก lib/event ไม่เก็บซ้ำ) — ใช้หาแผนกของสมาชิกทีม */
+  people: Person[];
   events: VoteEvent[];
   activeEventId: string;
 };
@@ -58,5 +71,6 @@ export const STATUS_LABEL: Record<EventStatus, string> = {
   registration: 'เปิดรับสมัคร',
   voting: 'กำลังโหวต',
   closed: 'ปิดโหวต',
+  runoff: 'โหวตรอบตัดสิน',
   revealed: 'ประกาศผลแล้ว',
 };

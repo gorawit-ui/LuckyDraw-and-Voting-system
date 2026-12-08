@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef } from 'react';
+import { CountdownStage } from '@/components/gacha/Countdown';
 import Ring from '@/components/gacha/Ring';
 import QrCode, { absUrl } from '@/components/QrCode';
 import { checkRules } from '@/lib/fair-draw';
@@ -12,12 +13,12 @@ import { useNow } from '@/lib/vote/hooks';
 /**
  * จอเวทีจับฉลากของขวัญ (แบบเปิดเผย) — ความเชื่อใจมาจาก "เห็นกระบวนการ"
  * เปิดรับ: QR + รายชื่อ (เลข) ชื่อ · ล็อก: ให้ทุกคนเช็กชื่อตัวเอง · สุ่ม: ชื่อสลับเป็นวงกลม
- * ผล: ตารางเรียงตาม Lucky Number "ชื่อคุณ → ได้รับของขวัญจาก" + ตรวจกติกา 3 ข้อ + QR ตรวจเอง
+ * ผล: เรียงตาม Lucky Number เป็นประโยค "(8) ป๊อป ได้ของขวัญจาก (29) พลอย" + ตรวจกติกา 3 ข้อ + QR ตรวจเอง + นับถอยหลังแลกของ
  */
 const RING_MAX = 30;
 
 export default function GachaStage() {
-  const { ready, room } = useGacha();
+  const { ready, room, timer } = useGacha();
   const now = useNow(200);
   const phase = animPhase(room?.revealAt ?? null, now);
   const fired = useRef<string | null>(null);
@@ -88,10 +89,11 @@ export default function GachaStage() {
                 <span className="fw-bold" style={{ maxWidth: 170 }}>สแกนตรวจผลเองได้ ได้ผลเดียวกันทุกครั้ง</span>
               </div>
             </div>
-            <div className="stage-label small mb-2 text-center">หาเลขของคุณ → <i className="bi bi-gift" /> ไปรับของขวัญจากเพื่อนคนนี้</div>
+            <CountdownStage timer={timer} />
+            <div className="stage-label small mb-2 text-center">หาเลขของคุณ แล้วเดินไปรับของขวัญจากเพื่อนที่เขียนไว้ <i className="bi bi-gift" /></div>
             <ol className={`stage-pairs is-result cols-${cols} ${big ? 'is-big' : ''}`} style={{ gridTemplateRows: `repeat(${Math.ceil(rows.length / cols)}, auto)` }}>
               {rows.map(([m, g]) => (
-                <li key={m.id}><b className="no">({m.lucky})</b> <b>{m.nick || m.full}</b> <span className="arrow">←</span> <span className="no">({g.lucky})</span> {g.nick || g.full}{g.team && !big && <small> · {g.team}</small>}</li>
+                <li key={m.id}><b className="no">({m.lucky})</b> <b>{m.nick || m.full}</b> <span className="verb">{big ? 'ได้ของจาก' : 'ได้ของขวัญจาก'}</span> <span className="giver"><span className="no">({g.lucky})</span> {g.nick || g.full}</span>{g.team && !big && <small> · {g.team}</small>}</li>
               ))}
             </ol>
           </section>

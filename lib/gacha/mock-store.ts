@@ -19,7 +19,7 @@ export function useGacha() {
   const me = ev.attendee;
   const member = room && me ? room.members.find((m) => m.id === me.id) ?? null : null;
   return {
-    ready: !!state && ev.ready, room, roster: ev.state?.roster ?? [], member, me, isHost: ev.isHost, hostPin: ev.hostPin, conn,
+    ready: !!state && ev.ready, room, timer: state?.timer ?? null, roster: ev.state?.roster ?? [], member, me, isHost: ev.isHost, hostPin: ev.hostPin, conn,
     /** ลงทะเบียนแล้วแต่ไม่อยู่ในรอบที่ล็อก (มาหลังล็อก) */
     lateForRound: !!(room && me && room.status !== 'open' && !member),
   };
@@ -32,6 +32,7 @@ export const gachaApi = {
   unlock: () => call('unlock'),
   draw: () => call('draw'),
   newRound: () => call('newRound'),
+  timer: (op: 'start' | 'pause' | 'resume' | 'clear', minutes?: number) => call('timer', op, minutes),
   /** ส่งผลทั้งชุดเข้าชีทครั้งเดียว (Phase 4 ย้ายไปทำที่ server ตอนสุ่ม) */
   async sendSheet(): Promise<Result> {
     const room = store.peek()?.room;

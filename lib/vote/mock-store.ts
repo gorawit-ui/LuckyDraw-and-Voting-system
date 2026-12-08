@@ -34,7 +34,7 @@ const call = (action: string, ...args: unknown[]): Promise<Result> => withHost(s
 let closing: Promise<Result> | null = null;
 
 export const voteApi = {
-  register: (input: { name: string; team: string; title: string; photo: string | null; kind?: 'solo' | 'team' }) => call('register', input),
+  register: (input: { name: string; team: string; title: string; photo: string | null; kind?: 'solo' | 'team'; members?: string[] }) => call('register', input),
   withdraw: () => call('withdraw'),
   vote: (contestantId: string) => call('vote', contestantId),
   /** ทุกเครื่องที่เปิดหน้า host/จอเวทีเรียกได้ — กันยิงซ้ำระหว่างรอคำตอบ */
@@ -44,6 +44,8 @@ export const voteApi = {
   openVoting: (min?: number) => call('openVoting', min),
   addMinute: () => call('addMinute'),
   closeVoting: () => call('closeVoting'),
+  setRegistration: (open: boolean) => call('setRegistration', open),
+  startRunoff: (ids: string[], minutes: number) => call('startRunoff', ids, minutes),
   reopen: () => call('reopen'),
   revealNext: () => call('revealNext'),
   revealPrev: () => call('revealPrev'),
@@ -54,7 +56,7 @@ export const voteApi = {
 
   approve: (id: string) => call('approve', id),
   removeContestant: (id: string) => call('removeContestant', id),
-  addContestant: (input: Pick<Contestant, 'name' | 'team' | 'title' | 'photo' | 'slackId' | 'kind'>) => call('addContestant', input),
+  addContestant: (input: Pick<Contestant, 'name' | 'team' | 'title' | 'photo' | 'slackId' | 'kind' | 'members'>) => call('addContestant', input),
 
   createEvent: (name: string) => call('createEvent', name),
   setActive: (id: string) => call('setActive', id),

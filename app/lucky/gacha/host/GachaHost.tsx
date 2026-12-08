@@ -1,4 +1,6 @@
 'use client';
+import { CountdownControl } from '@/components/gacha/Countdown';
+import type { Timer } from '@/lib/shared/timer';
 import Link from 'next/link';
 import { useState } from 'react';
 import CapsuleAnim from '@/components/gacha/CapsuleAnim';
@@ -20,7 +22,7 @@ export default function GachaHost() {
 }
 
 function Inner() {
-  const { ready, room, hostPin, conn } = useGacha();
+  const { ready, room, timer, hostPin, conn } = useGacha();
   const [toast, show] = useToast();
   const run = async (p: Result | Promise<Result>) => { const r = await p; if (r.ok) { if (r.msg) show(r.msg); } else show(r.error); return r; };
   if (!ready || !room) return <main className="container py-5 text-center text-cream"><div className="spinner-border" /></main>;
@@ -41,7 +43,7 @@ function Inner() {
           })}
         </ol>
       </div>
-      {room.status === 'drawn' ? <Drawn room={room} run={run} /> : <Setup room={room} run={run} />}
+      {room.status === 'drawn' ? <Drawn room={room} run={run} timer={timer} /> : <Setup room={room} run={run} />}
       <Toast msg={toast} />
     </main>
   );
@@ -109,7 +111,7 @@ function Setup({ room, run }: { room: Room; run: Run }) {
 }
 
 // ---------- สุ่มแล้ว ----------
-function Drawn({ room, run }: { room: Room; run: Run }) {
+function Drawn({ room, run, timer }: { room: Room; run: Run; timer: Timer | null }) {
   const now = useNow(100);
   const phase = animPhase(room.revealAt, now);
   const [ask, setAsk] = useState(false);
@@ -151,6 +153,7 @@ function Drawn({ room, run }: { room: Room; run: Run }) {
         </div>
       </div>
       <div className="col-lg-4">
+        <CountdownControl timer={timer} run={run} />
         <div className="card-pop p-3 p-md-4 mb-3">
           <h2 className="h5">ตรวจผล / เก็บผล</h2>
           <div className="d-grid gap-2">

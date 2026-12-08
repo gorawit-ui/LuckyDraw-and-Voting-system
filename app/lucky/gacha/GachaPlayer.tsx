@@ -62,7 +62,7 @@ export default function GachaPlayer() {
           {phase !== 'done' && <CapsuleAnim phase={phase} />}
           {phase === 'done' && from ? (
             <div className="gacha-result">
-              <LuckyCard m={from} caption="🎁 คุณได้ของขวัญจากเพื่อนคนนี้ เดินไปรับของจากเพื่อนได้เลย!" />
+              <LuckyCard m={from} callout={<><span>🎁 คุณได้ของขวัญ</span> <span>จากเพื่อนคนนี้</span><br /><span>เดินไปรับของ</span><span>จากเพื่อนได้เลย!</span></>} />
               <p className="small mt-3 mb-2">คุณคือ ({member.lucky}) {member.nick || member.full} · ผลทั้งหมดอยู่บนจอเวที</p>
               <Link href="/lucky/verify" className="btn btn-sm btn-pop btn-pop-cream"><i className="bi bi-shield-check me-1" />ตรวจผลด้วยตัวเอง</Link>
             </div>

@@ -1,9 +1,8 @@
 /**
  * วงล้อคู่ (ของขวัญบริษัท) — PRODUCT.md D11
- * วงชื่อ = คนที่ลงทะเบียนเข้างาน (ได้รางวัลแล้วออกจากวง) · ของรางวัล = ผู้โชคดีกดเลือกเองบน iPad (หรือโหมดสุ่มแบบเดิม)
+ * host เลือกของขวัญบน iPad ก่อน → กดหมุน → วงชื่อ (คนที่ลงทะเบียน) หยุดที่ใคร คนนั้นได้ของชิ้นนั้น (ฟีดแบ็ก 2026-12-08)
  * server เป็นคนสุ่มชื่อ → iPad และจอโปรเจกเตอร์หยุดที่คนเดียวกันพร้อมกัน
  */
-export type GiftMode = 'pick' | 'random';
 export type Gift = { id: string; name: string; winnerId: string | null };
 
 /** ผลหนึ่งรายการ (บันทึกทันทีที่ได้ของ — เน็ตหลุดก็ไม่หาย) */
@@ -23,17 +22,16 @@ export type Spin = {
   pool: { who: string; label: string }[]; // ชื่อบนวงล้อตอนหมุน (ทุกเครื่องวาดชุดเดียวกัน)
   index: number; // ตำแหน่งผู้โชคดีใน pool
   startAt: number; // ทุกเครื่องเริ่มหมุนพร้อมกัน
-  giftPool: { id: string; name: string }[] | null; // โหมดสุ่มของ: ของบนวงล้อขวา
-  giftIndex: number | null;
-  giftAt: number | null; // โหมดสุ่ม: เวลาที่เริ่มหยุดวงของรางวัล
-  winId: string | null; // ได้ของแล้ว
+  giftId: string; // ของที่ host เลือกไว้ก่อนหมุน
+  giftName: string;
+  winId: string; // บันทึกผลตั้งแต่กดหมุน (เปิดเผยเมื่อวงหยุด) · ไม่อยู่ → ข้าม = ยกเลิกผลนี้แล้วหมุนของชิ้นเดิมใหม่
 };
 
 export type WheelState = {
-  v: 1;
+  v: 2;
   eventId: string;
-  mode: GiftMode;
   gifts: Gift[];
+  selected: string | null; // ของที่ host เลือกไว้สำหรับรอบถัดไป
   manualNames: string[]; // ใช้เมื่อยังไม่มีใครลงทะเบียน (ใช้วงล้อแบบเดี่ยวๆ ได้)
   skipped: string[]; // คนที่ไม่อยู่ตอนถูกสุ่ม (ข้ามไป คืนสิทธิ์ได้ในตั้งค่า)
   wins: Win[];

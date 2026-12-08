@@ -3,10 +3,12 @@ import type { Member } from '@/lib/gacha/types';
 import { Avatar } from './PersonPicker';
 
 /** การ์ดคน: Lucky Number ตัวใหญ่ด้านบน + วงกลมรูป + ชื่อ/ทีม (ตามภาพร่างหน้าผล) */
-export default function LuckyCard({ m, caption }: { m: Pick<Member, 'lucky' | 'nick' | 'full' | 'team'>; caption?: string }) {
+/** callout = ข้อความเด่นใต้ Lucky Number (เช่น ผลจับฉลาก) · caption = ข้อความเล็กท้ายการ์ด */
+export default function LuckyCard({ m, caption, callout }: { m: Pick<Member, 'lucky' | 'nick' | 'full' | 'team'>; caption?: string; callout?: React.ReactNode }) {
   return (
     <div className="lucky-card">
       <div className="lucky-card-num"><small>Lucky Number</small><span>{m.lucky}</span></div>
+      {callout && <div className="lucky-card-callout" role="status">{callout}</div>}
       <div className="lucky-card-body">
         <Avatar name={m.nick || m.full} big />
         <div className="min-w-0">

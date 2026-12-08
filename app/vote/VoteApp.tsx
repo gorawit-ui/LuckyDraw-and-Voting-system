@@ -11,16 +11,17 @@ import { burst } from '@/lib/fx';
 import { MASCOT } from '@/lib/site';
 import { useNow, useToast } from '@/lib/vote/hooks';
 import { resizeToDataUrl } from '@/lib/vote/image';
-import { approved, fmtCountdown, isContestant, isOpen, myApplication, myVote, tally, weightOf } from '@/lib/vote/logic';
+import { approved, ballot, currentRunoff, fmtCountdown, isContestant, isOpen, myApplication, myVote, ownTeamBlocked, tally, teamLabel, weightOf } from '@/lib/vote/logic';
+import MemberPicker from '@/components/vote/MemberPicker';
 import { useEvent } from '@/lib/event/store';
 import { useVote, voteApi } from '@/lib/vote/mock-store';
-import { STATUS_LABEL, type Contestant, type User, type VoteEvent } from '@/lib/vote/types';
+import { STATUS_LABEL, type Contestant, type User, type VoteEvent, type VoteState } from '@/lib/vote/types';
 
 export default function VoteApp() {
-  const { ready, event, user, isHost, conn } = useVote();
+  const { ready, state, event, user, isHost, conn } = useVote();
   const ev = useEvent();
   const [toast, show] = useToast();
-  if (!ready || !event || !ev.state) return <main className="container py-5 text-center text-cream"><div className="spinner-border" /></main>;
+  if (!ready || !state || !event || !ev.state) return <main className="container py-5 text-center text-cream"><div className="spinner-border" /></main>;
   // ยังไม่ได้ลงทะเบียนเข้างาน → ลงทะเบียนตรงนี้เลย (ทำครั้งเดียว ใช้ทุกเกม)
   if (!ev.attendee || !user) {
     return (
@@ -50,8 +51,8 @@ export default function VoteApp() {
           <Link href="/vote/stage" className="btn btn-sm btn-pop btn-pop-cream"><i className="bi bi-easel me-1" />จอเวที</Link>
         </div>
       )}
-      {event.status === 'registration' && <Registration event={event} user={user} show={show} />}
-      {event.status === 'voting' && <Voting event={event} user={user} show={show} />}
+      {event.status === 'registration' && <Registration state={state} event={event} user={user} show={show} />}
+      {(event.status === 'voting' || event.status === 'runoff') && <Voting state={state} event={event} user={user} show={show} />}
       {(event.status === 'closed' || event.status === 'revealed') && <Closed event={event} user={user} />}
       <Toast msg={toast} />
     </main>
@@ -59,26 +60,28 @@ export default function VoteApp() {
 }
 
 // ======================= เปิดรับสมัคร =======================
-function Registration({ event, user, show }: { event: VoteEvent; user: User; show: (m: string) => void }) {
+function Registration({ state, event, user, show }: { state: VoteState; event: VoteEvent; user: User; show: (m: string) => void }) {
   const mine = myApplication(event, user.id);
   const list = approved(event);
   return (
     <div className="row g-4">
       <div className="col-lg-5 order-lg-2">
-        {mine ? <MyApplication c={mine} show={show} /> : <RegisterForm user={user} show={show} />}
+        {mine ? <MyApplication state={state} c={mine} show={show} />
+          : event.regClosed ? <div className="card-pop p-3 p-md-4"><h2 className="h4"><i className="bi bi-door-closed me-2" />ปิดรับสมัครแล้ว</h2><p className="mb-0">รอเปิดโหวตนะ — ดูผู้ประกวดไว้ก่อนได้เลย</p></div>
+          : <RegisterForm state={state} user={user} show={show} />}
       </div>
       <div className="col-lg-7">
         <div className="card-pop p-3 p-md-4">
           <h2 className="h4"><i className="bi bi-people-fill me-2" />ผู้ประกวด ({list.length})</h2>
           <p className="small mb-3">ยังไม่เปิดโหวต — ดูรายชื่อไว้ก่อน เปิดเมื่อไหร่กดโหวตได้เลย</p>
-          <ContestantGrid list={list} />
+          <ContestantGrid state={state} list={list} />
         </div>
       </div>
     </div>
   );
 }
 
-function MyApplication({ c, show }: { c: Contestant; show: (m: string) => void }) {
+function MyApplication({ state, c, show }: { state: VoteState; c: Contestant; show: (m: string) => void }) {
   return (
     <div className="card-pop p-3 p-md-4">
       <h2 className="h4"><i className="bi bi-ticket-perforated me-2" />ใบสมัครของคุณ</h2>
@@ -86,7 +89,7 @@ function MyApplication({ c, show }: { c: Contestant; show: (m: string) => void }
         <ContestantArt c={c} className="c-art-sm" />
         <div>
           <div className="fw-bold fs-5">{c.title}</div>
-          <div>{c.name} · {c.team}</div>
+          <div>{c.name} · {teamLabel(state, c)}</div>
           <span className={`badge border border-dark mt-1 ${c.status === 'approved' ? 'text-bg-success' : 'text-bg-warning'}`}>
             {c.status === 'approved' ? 'อนุมัติแล้ว' : 'รอ host อนุมัติ'}
           </span>
@@ -101,10 +104,10 @@ function MyApplication({ c, show }: { c: Contestant; show: (m: string) => void }
   );
 }
 
-function RegisterForm({ user, show }: { user: User; show: (m: string) => void }) {
+function RegisterForm({ state, user, show }: { state: VoteState; user: User; show: (m: string) => void }) {
   const [name, setName] = useState(user.name);
-  const [team, setTeam] = useState(user.dept);
   const [kind, setKind] = useState<'solo' | 'team'>('solo');
+  const [members, setMembers] = useState<string[]>([user.id]);
   const [title, setTitle] = useState('');
   const [photo, setPhoto] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -117,7 +120,8 @@ function RegisterForm({ user, show }: { user: User; show: (m: string) => void })
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSending(true);
-    const r = await voteApi.register({ name, team, title, photo, kind });
+    if (kind === 'team' && members.length < 2) { show('เพิ่มเพื่อนในทีมอย่างน้อย 1 คน'); return; }
+    const r = await voteApi.register({ name, team: user.dept, title, photo, kind, members: kind === 'team' ? members : [user.id] });
     setSending(false);
     show(r.ok ? r.msg ?? '' : r.error);
   };
@@ -133,8 +137,10 @@ function RegisterForm({ user, show }: { user: User; show: (m: string) => void })
       </div>
       <div className="mb-2"><label className="form-label fw-bold" htmlFor="r-name">{kind === 'team' ? 'ชื่อทีมที่ให้ประกาศ' : 'ชื่อที่ให้ประกาศ'}</label>
         <input id="r-name" className="form-control" value={name} onChange={(e) => setName(e.target.value)} required maxLength={60} /></div>
-      <div className="mb-2"><label className="form-label fw-bold" htmlFor="r-team">แผนก</label>
-        <input id="r-team" className="form-control" value={team} onChange={(e) => setTeam(e.target.value)} maxLength={60} /></div>
+      {kind === 'team'
+        ? <div className="mb-2"><label className="form-label fw-bold" htmlFor="r-members">สมาชิกทีม (ค้นชื่อเพื่อน · ข้ามแผนกได้)</label>
+            <MemberPicker id="r-members" people={state.people} value={members} onChange={setMembers} fixed={user.id} /></div>
+        : <p className="small mb-2"><i className="bi bi-diagram-3 me-1" />แผนก: <b>{user.dept || '—'}</b> (จากรายชื่อพนักงาน)</p>}
       <div className="mb-2"><label className="form-label fw-bold" htmlFor="r-title">ชื่อชุด / คอนเซปต์</label>
         <input id="r-title" className="form-control" value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={80} placeholder="เช่น ราชินีมัทฉะ" /></div>
       <div className="mb-3"><label className="form-label fw-bold" htmlFor="r-photo">รูปชุด (ไม่ใส่ก็ได้)</label>
@@ -148,23 +154,25 @@ function RegisterForm({ user, show }: { user: User; show: (m: string) => void })
 }
 
 // ======================= กำลังโหวต =======================
-function Voting({ event, user, show }: { event: VoteEvent; user: User; show: (m: string) => void }) {
+function Voting({ state, event, user, show }: { state: VoteState; event: VoteEvent; user: User; show: (m: string) => void }) {
   const now = useNow(500);
   const [sel, setSel] = useState<string | null>(null);
   const [confirm, setConfirm] = useState(false);
   const voted = myVote(event, user.id);
-  const list = approved(event);
+  const list = ballot(event);
+  const runoff = !!currentRunoff(event);
   const open = isOpen(event, now);
   const remain = event.endsAt ? event.endsAt - now : 0;
-  const w = weightOf(user);
+  const w = runoff ? 1 : weightOf(user);
+  const blocked = (c: Contestant) => (ownTeamBlocked(state, user, c) ? 'แผนกเดียวกับคุณ · กรรมการโหวตไม่ได้' : null);
   const picked = list.find((c) => c.id === sel) ?? null;
 
   if (isContestant(event, user.id)) {
-    return <Notice mascot="runway" title="คุณเป็นผู้ประกวด" text="ผู้ประกวดอยู่บนเวที จึงลงคะแนนไม่ได้ — ขอให้โชคดีนะ!"><ContestantGrid list={list} /></Notice>;
+    return <Notice mascot="runway" title="คุณเป็นผู้ประกวด" text="ผู้ประกวดอยู่บนเวที จึงลงคะแนนไม่ได้ — ขอให้โชคดีนะ!"><ContestantGrid state={state} list={list} /></Notice>;
   }
   if (voted) {
     const c = event.contestants.find((x) => x.id === voted.contestantId)!;
-    return <Ticket c={c} weight={voted.weight} at={voted.at} remain={open ? remain : 0} />;
+    return <Ticket state={state} c={c} weight={voted.weight} at={voted.at} remain={open ? remain : 0} runoff={runoff} />;
   }
   const doVote = async () => {
     if (!sel) return;
@@ -176,18 +184,19 @@ function Voting({ event, user, show }: { event: VoteEvent; user: User; show: (m:
 
   return (
     <>
+      {runoff && <div className="alert alert-warning border-2 border-dark fw-semibold"><i className="bi bi-lightning-charge-fill me-1" />รอบตัดสิน! คะแนนเท่ากัน — โหวตใหม่เฉพาะชุดเหล่านี้ ทุกคน (รวมกรรมการ) คนละ 1 คะแนน</div>}
       <div className="card-pop p-3 mb-3 d-flex flex-wrap align-items-center gap-3 vote-rights">
         <div className="weight-badge">{w === 10 ? '+10' : '+1'}</div>
         <div className="me-auto">
-          <div className="fw-bold fs-5">{w === 10 ? '10 คะแนนในฐานะกรรมการ' : 'คุณมี 1 คะแนน'}</div>
-          <div className="small">เลือกชุดที่ชอบที่สุด 1 ชุด · ยืนยันแล้วแก้ไขไม่ได้</div>
+          <div className="fw-bold fs-5">{w === 10 ? '10 คะแนนในฐานะกรรมการ' : runoff ? 'รอบตัดสิน: คุณมี 1 คะแนน' : 'คุณมี 1 คะแนน'}</div>
+          <div className="small">เลือกชุดที่ชอบที่สุด 1 ชุด · ยืนยันแล้วแก้ไขไม่ได้{user.isManager && ' · กรรมการโหวตผู้ประกวดแผนกเดียวกับตัวเองไม่ได้'}</div>
         </div>
         <div className="text-center">
           <div className="small fw-bold">เหลือเวลา</div>
           <div className={`countdown ${remain < 30_000 ? 'is-hurry' : ''}`}>{open ? fmtCountdown(remain) : 'หมดเวลา'}</div>
         </div>
       </div>
-      <ContestantGrid list={list} selected={sel} onSelect={open ? setSel : undefined} />
+      <ContestantGrid state={state} list={list} selected={sel} onSelect={open ? setSel : undefined} blocked={blocked} />
       <div className={`vote-bar ${picked ? 'show' : ''}`}>
         <div className="container d-flex align-items-center gap-3">
           {picked && <ContestantArt c={picked} className="c-art-xs" />}
@@ -206,7 +215,7 @@ function Voting({ event, user, show }: { event: VoteEvent; user: User; show: (m:
           <div className="text-center">
             <ContestantArt c={picked} className="c-art-md mx-auto" />
             <div className="fw-bold fs-4 mt-2">{picked.title}</div>
-            <div>{picked.name} · {picked.team}</div>
+            <div>{picked.name} · {teamLabel(state, picked)}</div>
             <div className="alert alert-warning border-2 border-dark mt-3 mb-0 fw-semibold"><i className="bi bi-exclamation-triangle-fill me-1" />ยืนยันแล้วแก้ไขไม่ได้</div>
           </div>
         )}
@@ -215,15 +224,15 @@ function Voting({ event, user, show }: { event: VoteEvent; user: User; show: (m:
   );
 }
 
-function Ticket({ c, weight, at, remain }: { c: Contestant; weight: number; at: number; remain: number }) {
+function Ticket({ state, c, weight, at, remain, runoff }: { state: VoteState; c: Contestant; weight: number; at: number; remain: number; runoff: boolean }) {
   return (
     <div className="row justify-content-center">
       <div className="col-md-7 col-lg-5">
         <div className="ticket card-pop p-4 text-center">
-          <div className="pixel small mb-2">BALLOT · บัตรลงคะแนน</div>
+          <div className="pixel small mb-2">{runoff ? 'RUNOFF · รอบตัดสิน' : 'BALLOT · บัตรลงคะแนน'}</div>
           <ContestantArt c={c} className="c-art-md mx-auto" />
           <div className="fw-bold fs-4 mt-2">{c.title}</div>
-          <div>{c.name} · {c.team}</div>
+          <div>{c.name} · {teamLabel(state, c)}</div>
           <div className="display-6 fw-bold mt-2">+{weight}</div>
           <div className="small">{new Date(at).toLocaleTimeString('th-TH')}</div>
           <div className="stamp">ลงคะแนนแล้ว</div>
@@ -265,17 +274,21 @@ function Notice({ mascot, title, text, children }: { mascot: Parameters<typeof M
   );
 }
 
-function ContestantGrid({ list, selected, onSelect }: { list: Contestant[]; selected?: string | null; onSelect?: (id: string) => void }) {
+function ContestantGrid({ state, list, selected, onSelect, blocked }: {
+  state: VoteState; list: Contestant[]; selected?: string | null; onSelect?: (id: string) => void; blocked?: (c: Contestant) => string | null;
+}) {
   if (!list.length) return <p className="mb-0 opacity-75">ยังไม่มีผู้ประกวดที่อนุมัติ</p>;
   return (
     <div className="row g-3">
       {list.map((c) => {
+        const why = blocked?.(c) ?? null;
         const body = (
           <>
             <ContestantArt c={c} />
             <div className="p-2">
               <div className="fw-bold text-truncate">{c.title}</div>
-              <div className="small text-truncate">{c.name} · {c.team}</div>
+              <div className="small text-truncate">{c.name} · {teamLabel(state, c)}</div>
+              {why && <div className="c-blocked"><i className="bi bi-slash-circle me-1" />{why}</div>}
             </div>
             {selected === c.id && <span className="c-check"><i className="bi bi-check-lg" /></span>}
           </>
@@ -283,7 +296,8 @@ function ContestantGrid({ list, selected, onSelect }: { list: Contestant[]; sele
         return (
           <div key={c.id} className="col-6 col-md-4 col-xl-3">
             {onSelect
-              ? <button type="button" className={`c-card ${selected === c.id ? 'is-selected' : ''}`} onClick={() => onSelect(c.id)} aria-pressed={selected === c.id}>{body}</button>
+              ? <button type="button" className={`c-card ${selected === c.id ? 'is-selected' : ''} ${why ? 'is-blocked' : ''}`} disabled={!!why}
+                  onClick={() => onSelect(c.id)} aria-pressed={selected === c.id}>{body}</button>
               : <div className="c-card">{body}</div>}
           </div>
         );

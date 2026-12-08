@@ -11,12 +11,20 @@ import { useToast } from '@/lib/vote/hooks';
  * เข้าหน้าไหนก่อนก็ได้ ใส่ PIN ครั้งเดียว · Phase 4 แทนด้วย Sign in with Slack + สิทธิ์ host
  */
 export default function HostGate({ title, children }: { title: string; children: React.ReactNode }) {
-  const { ready, state, isHost, conn } = useEvent();
+  const { ready, state, isHost, hostPin, conn } = useEvent();
   const [toast, show] = useToast();
   const [p, setP] = useState('');
   const run = async (x: Promise<Result>) => { const r = await x; show(r.ok ? r.msg ?? '' : r.error); };
   if (!ready || !state) return <main className="container py-5 text-center text-cream"><div className="spinner-border" /></main>;
-  if (isHost) return <>{children}</>;
+  if (isHost) return <>
+    {/* PIN ติดหัวจอทุกหน้า host — ทีมงานหาเจอตลอด (ฟีดแบ็ก 2026-12-08) */}
+    <div className="host-pin-bar" role="note">
+      <i className="bi bi-key-fill" aria-hidden />
+      <span>PIN host <b className="host-pin">{hostPin ?? '••••'}</b></span>
+      <span className="d-none d-sm-inline opacity-75">ใช้เข้าหลังบ้านทุกเกม · งาน {state.id}</span>
+    </div>
+    {children}
+  </>;
   return (
     <main className="container py-4" style={{ maxWidth: 620 }}>
       <ConnBanner conn={conn} host />

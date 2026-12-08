@@ -3,7 +3,7 @@
 import { hostSession, useEvent, withHost } from '@/lib/event/store';
 import { createRemoteStore } from '@/lib/shared/remote-store';
 import type { Result } from '@/lib/shared/result';
-import type { GiftMode, Win, WheelState } from './types';
+import type { Win, WheelState } from './types';
 
 const store = createRemoteStore<WheelState>('wheel', { ctx: () => ({ host: hostSession.get() }) });
 
@@ -17,13 +17,11 @@ export function useWheel() {
 const call = (action: string, ...args: unknown[]) => withHost(store.call(action, ...args));
 
 export const wheelApi = {
+  select: (giftId: string | null) => call('select', giftId),
   spin: () => call('spin'),
-  pick: (giftId: string) => call('pick', giftId),
-  stopGift: () => call('stopGift'),
   skip: () => call('skip'),
   next: () => call('next'),
   undoLast: () => call('undoLast'),
-  setMode: (m: GiftMode) => call('setMode', m),
   setGifts: (text: string) => call('setGifts', text),
   setManualNames: (text: string) => call('setManualNames', text),
   unskipAll: () => call('unskipAll'),

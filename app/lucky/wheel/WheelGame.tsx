@@ -11,9 +11,9 @@ import { burst, playTick } from '@/lib/fx';
 import type { Result } from '@/lib/shared/result';
 import { MASCOT } from '@/lib/site';
 import { useNow, useToast } from '@/lib/vote/hooks';
-import { GIFT_MS, giftsLeft, SPIN_MS, wheelPhase, wheelPool } from '@/lib/wheel/logic';
+import { giftsLeft, selectedGift, SPIN_MS, wheelPhase, wheelPool } from '@/lib/wheel/logic';
 import { useWheel, wheelApi } from '@/lib/wheel/store';
-import type { Gift, WheelState } from '@/lib/wheel/types';
+import type { WheelState } from '@/lib/wheel/types';
 
 const SHEET_LABEL: Record<string, [string, string]> = {
   none: ['ยังไม่ส่ง', 'text-bg-light'], sent: ['ส่งเข้าชีทแล้ว', 'text-bg-success'],
@@ -22,8 +22,9 @@ const SHEET_LABEL: Record<string, [string, string]> = {
 const loadSound = () => { try { return localStorage.getItem('oc_wheel_sound') !== 'false'; } catch { return true; } };
 
 /**
- * วงล้อคู่ — หน้า host (ถือ iPad เดินทั่วห้อง) · PRODUCT.md D11
- * วงชื่อ = คนที่ลงทะเบียน (server สุ่ม) → ผู้โชคดีแตะเลือกของเองบน iPad · จอเวที (/lucky/wheel/stage) แสดงตาม
+ * วงล้อคู่ — หน้า host (ถือ iPad เดินทั่วห้อง) · PRODUCT.md D11 + ฟีดแบ็ก 2026-12-08
+ * host แตะเลือกของขวัญก่อน → กดหมุน → วงชื่อ (คนที่ลงทะเบียน, server สุ่ม) หยุดที่ใคร คนนั้นได้ของชิ้นนั้น
+ * จอเวที (/lucky/wheel/stage) แสดงตาม
  */
 export default function WheelGame() {
   return <HostGate title="วงล้อของขวัญบริษัท (host)"><Inner /></HostGate>;
@@ -33,7 +34,6 @@ function Inner() {
   const { ready, state, event, conn } = useWheel();
   const [toast, show] = useToast();
   const [sound, setSound] = useState(true);
-  const [ask, setAsk] = useState<Gift | null>(null);
   const [busy, setBusy] = useState(false);
   const now = useNow(200);
   useEffect(() => setSound(loadSound()), []);
@@ -41,23 +41,21 @@ function Inner() {
 
   const spin = state?.spin ?? null;
   const phase = wheelPhase(spin, now);
+  const win = spin ? state?.wins.find((w) => w.id === spin.winId) ?? null : null;
+  const chosen = state ? selectedGift(state) : null;
+  /** รับของแล้ว → ส่งผลเข้าชีท (เครื่อง host เครื่องเดียวที่ส่ง) แล้วเคลียร์ไปชิ้นต่อไป */
+  const confirmWin = useCallback(async () => {
+    const w = win;
+    const r = await run(wheelApi.next());
+    if (r.ok && w && w.sheet === 'none') void wheelApi.sendSheet(w).then((x) => { if (!x.ok) show(x.error); });
+  }, [win, run, show]);
   const primary = useCallback(async () => {
     if (!state || busy) return;
     setBusy(true);
-    if (phase === 'idle') await run(wheelApi.spin());
-    else if (phase === 'name' && state.mode === 'random') await award(wheelApi.stopGift());
-    else if (phase === 'done') await run(wheelApi.next());
+    if (phase === 'idle' && chosen) await run(wheelApi.spin());
+    else if (phase === 'done') await confirmWin();
     setBusy(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state, phase, busy]);
-  /** ได้ของแล้ว → ส่งเข้าชีท (เครื่อง host เครื่องเดียวที่ส่ง) */
-  const award = async (p: Promise<Result>) => {
-    const r = await run(p);
-    if (r.ok) setTimeout(() => { const w = latestWin(); if (w) void wheelApi.sendSheet(w).then((x) => { if (!x.ok) show(x.error); }); }, 50);
-    return r;
-  };
-  const latestWin = () => stateRef.current?.wins[stateRef.current.wins.length - 1] ?? null;
-  const stateRef = useStateRef(state);
+  }, [state, phase, busy, chosen, run, confirmWin]);
 
   // รีโมตพรีเซนต์ / คีย์บอร์ด: Space · Enter · → · PageDown = ปุ่มหลัก
   useEffect(() => {
@@ -72,14 +70,10 @@ function Inner() {
   if (!ready || !state) return <main className="container py-5 text-center text-cream"><div className="spinner-border" /></main>;
   const pool = wheelPool(state, event);
   const left = giftsLeft(state);
-  const p = spin ? spin.pool[spin.index] : null;
-  const win = spin?.winId ? state.wins.find((w) => w.id === spin.winId) ?? null : null;
   const usingEvent = !!event?.attendees.length;
   const status =
-    phase === 'idle' ? (!pool.length ? 'ไม่มีรายชื่อเหลือ' : !left.length ? 'ของรางวัลหมดแล้ว' : `พร้อมหมุน · ลุ้น ${pool.length} คน · ของ ${left.length} ชิ้น`)
-    : phase === 'spinning' ? 'กำลังหมุน…'
-    : phase === 'name' ? (state.mode === 'pick' ? 'ให้ผู้โชคดีแตะเลือกของรางวัล' : 'กดหยุดวงล้อของรางวัล')
-    : phase === 'gift' ? 'กำลังหน่วง…' : 'ยินดีด้วย! 🎉';
+    phase === 'idle' ? (!pool.length ? 'ไม่มีรายชื่อเหลือ' : !left.length ? 'ของรางวัลหมดแล้ว' : !chosen ? `แตะเลือกของขวัญก่อน · ลุ้น ${pool.length} คน` : 'พร้อมหมุน')
+    : phase === 'spinning' ? 'กำลังหมุน…' : 'ยินดีด้วย! 🎉';
 
   return (
     <main className="wheel-page container-xxl py-3 py-md-4">
@@ -87,7 +81,7 @@ function Inner() {
       <div className="d-flex flex-wrap align-items-center gap-2 mb-3">
         <h1 className="display-pop mb-0 me-auto d-flex align-items-center gap-2" style={{ fontSize: 'clamp(1.8rem, 5vw, 3rem)' }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={MASCOT(phase === 'done' ? 'winner' : phase === 'name' || phase === 'gift' ? 'nervous' : 'wheel')} alt="" width={720} height={720} className="wheel-mascot" />
+          <img src={MASCOT(phase === 'done' ? 'winner' : phase === 'spinning' ? 'nervous' : 'wheel')} alt="" width={720} height={720} className="wheel-mascot" />
           วงล้อของขวัญบริษัท
         </h1>
         <span className="chip-pop" role="status" aria-live="polite">{status}</span>
@@ -99,73 +93,66 @@ function Inner() {
       </div>
 
       <div className="row g-3 g-lg-4">
-        <div className="col-12 col-md-6">
+        <div className="col-12 col-md-6 order-md-2">
           <section className="card-pop wheel-card h-100">
             <div className="d-flex justify-content-between align-items-center mb-2">
-              <h2 className="h4 mb-0"><i className="bi bi-person-fill me-2" />ผู้โชคดี</h2>
+              <h2 className="h4 mb-0"><i className="bi bi-gift-fill me-2" />1 · เลือกของขวัญ</h2>
+              <span className="chip-pop">เหลือ {left.length} ชิ้น</span>
+            </div>
+            {phase !== 'idle' && spin ? (
+              <div className="win-banner py-4">
+                {phase === 'done' && win ? <>
+                  <div className="who">{win.name}</div>
+                  <div className="fw-bold my-2">ได้รับ</div>
+                  <div className="gift">🎁 {win.giftName}</div>
+                </> : <>
+                  <div className="fw-bold mb-2">กำลังลุ้น</div>
+                  <div className="gift">🎁 {spin.giftName}</div>
+                </>}
+              </div>
+            ) : (
+              <>
+                <div className={`gift-chosen ${chosen ? 'is-on' : ''}`} aria-live="polite">
+                  {chosen ? <>รอบนี้ลุ้น <b>🎁 {chosen.name}</b></> : <><i className="bi bi-hand-index-thumb me-1" />แตะของที่จะลุ้นรอบนี้</>}
+                </div>
+                <GiftGrid gifts={state.gifts} active selectedId={chosen?.id ?? null}
+                  onPick={(g) => void run(wheelApi.select(g.id === chosen?.id ? null : g.id))} />
+              </>
+            )}
+          </section>
+        </div>
+        <div className="col-12 col-md-6 order-md-1">
+          <section className="card-pop wheel-card h-100">
+            <div className="d-flex justify-content-between align-items-center mb-2">
+              <h2 className="h4 mb-0"><i className="bi bi-person-fill me-2" />2 · หมุนหาผู้โชคดี</h2>
               <span className="chip-pop">ลุ้น {pool.length} คน</span>
             </div>
             <SyncWheel label="วงล้อผู้โชคดี" sound={sound} idleItems={pool.map((x) => x.label)}
               target={spin ? { id: spin.id, items: spin.pool.map((x) => x.label), index: spin.index, endAt: spin.startAt + SPIN_MS } : null}
-              onLanded={() => burst(80)} />
+              onLanded={() => { burst(170); setTimeout(() => burst(90), 420); }} />
             <div className="wheel-result" aria-live="polite">
               <div className="small fw-semibold opacity-75">ผู้โชคดี</div>
-              <div className={`wheel-result-val ${p && phase !== 'spinning' ? 'is-on' : ''}`}>{p && phase !== 'spinning' ? p.label : '— — —'}</div>
+              <div className={`wheel-result-val ${phase === 'done' && win ? 'is-on' : ''}`}>{phase === 'done' && win ? win.name : '— — —'}</div>
             </div>
-          </section>
-        </div>
-        <div className="col-12 col-md-6">
-          <section className="card-pop wheel-card h-100">
-            <div className="d-flex justify-content-between align-items-center mb-2">
-              <h2 className="h4 mb-0"><i className="bi bi-gift-fill me-2" />ของรางวัล</h2>
-              <span className="chip-pop">เหลือ {left.length} ชิ้น</span>
-            </div>
-            {state.mode === 'random' ? (
-              <>
-                <SyncWheel label="วงล้อของรางวัล" sound={sound} idleItems={left.map((g) => g.name)} free={phase === 'name'}
-                  target={spin?.giftPool && spin.giftIndex != null && spin.giftAt != null
-                    ? { id: spin.id + ':g', items: spin.giftPool.map((g) => g.name), index: spin.giftIndex, endAt: spin.giftAt + GIFT_MS } : null}
-                  onLanded={() => { burst(170); setTimeout(() => burst(90), 420); }} />
-                <div className="wheel-result"><div className="small fw-semibold opacity-75">ของรางวัลที่ได้</div>
-                  <div className={`wheel-result-val ${phase === 'done' && win ? 'is-on' : ''}`}>{phase === 'done' && win ? win.giftName : '— — —'}</div></div>
-              </>
-            ) : phase === 'done' && win ? (
-              <div className="win-banner py-4">
-                <div className="who">{win.name}</div>
-                <div className="fw-bold my-2">ได้รับ</div>
-                <div className="gift">🎁 {win.giftName}</div>
-              </div>
-            ) : (
-              <>
-                {phase === 'name' && p && <p className="fw-bold mb-2"><i className="bi bi-hand-index-thumb me-1" />{p.label} — แตะของที่อยากได้ได้เลย</p>}
-                <GiftGrid gifts={state.gifts} active={phase === 'name'} onPick={(g) => setAsk(g)} />
-              </>
-            )}
           </section>
         </div>
       </div>
 
       <div className="d-flex flex-wrap justify-content-center gap-3 my-4">
-        {(phase === 'idle' || phase === 'spinning') && (
-          <button type="button" className="btn btn-pop btn-lg wheel-cta" onClick={() => void primary()} disabled={phase !== 'idle' || busy || !pool.length || !left.length}>
-            <i className="bi bi-play-fill me-1" />{phase === 'spinning' ? 'กำลังหมุน…' : 'หมุนเลย ลุ้นกัน'}
+        {phase !== 'done' && (
+          <button type="button" className="btn btn-pop btn-lg wheel-cta" onClick={() => void primary()} disabled={phase !== 'idle' || busy || !chosen || !pool.length}>
+            <i className="bi bi-play-fill me-1" />{phase === 'spinning' ? 'กำลังหมุน…' : chosen ? 'หมุนเลย ลุ้นกัน' : 'เลือกของขวัญก่อน'}
           </button>
         )}
-        {phase === 'name' && state.mode === 'random' && (
-          <button type="button" className="btn btn-pop btn-pop-red btn-lg wheel-cta" onClick={() => void primary()} disabled={busy}>
-            <i className="bi bi-stop-fill me-1" />หยุดเลย ตรงนี้แหละ
-          </button>
-        )}
-        {phase === 'name' && (
-          <button type="button" className="btn btn-pop btn-pop-cream btn-lg" onClick={() => { if (confirm(`${p?.label} ไม่อยู่? ข้ามแล้วหมุนใหม่`)) void run(wheelApi.skip()); }}>
+        {phase === 'done' && win && <>
+          <button type="button" className="btn btn-pop btn-pop-cream btn-lg" disabled={busy}
+            onClick={() => { if (confirm(`${win.name} ไม่อยู่? ข้ามแล้วหมุนใหม่ (ของชิ้นเดิม)`)) void run(wheelApi.skip()); }}>
             <i className="bi bi-person-x me-1" />ไม่อยู่ — ข้าม
           </button>
-        )}
-        {phase === 'done' && (
           <button type="button" className="btn btn-pop btn-pop-green btn-lg wheel-cta" onClick={() => void primary()} disabled={busy}>
-            <i className="bi bi-arrow-repeat me-1" />หมุนคนต่อไป
+            <i className="bi bi-check2-circle me-1" />รับของแล้ว · ชิ้นต่อไป
           </button>
-        )}
+        </>}
       </div>
       <p className="text-center text-cream small fw-semibold mb-4">
         {usingEvent ? <>ชื่อบนวงล้อ = คนที่ลงทะเบียนเข้างาน ({event!.attendees.length} คน) · ได้รางวัลแล้วออกจากวง</> : <>ยังไม่มีใครลงทะเบียน — ใช้รายชื่อสำรองในตั้งค่า</>}
@@ -173,26 +160,10 @@ function Inner() {
       </p>
 
       <Results state={state} run={run} show={show} />
-      <Settings state={state} usingEvent={usingEvent} run={run} disabled={phase !== 'idle'} />
-
-      <Modal open={!!ask} onClose={() => setAsk(null)} title="ยืนยันของรางวัล"
-        footer={<>
-          <button type="button" className="btn btn-pop btn-pop-cream" onClick={() => setAsk(null)}>เลือกใหม่</button>
-          <button type="button" className="btn btn-pop btn-pop-green btn-lg" disabled={busy}
-            onClick={() => { const g = ask; setAsk(null); if (g) { setBusy(true); void award(wheelApi.pick(g.id)).finally(() => setBusy(false)); } }}>เอาชิ้นนี้!</button>
-        </>}>
-        <p className="mb-1">{p?.label}</p>
-        <p className="h3 mb-0">🎁 {ask?.name}</p>
-      </Modal>
+      <Settings state={state} usingEvent={usingEvent} run={run} disabled={phase === 'spinning'} />
       <Toast msg={toast} />
     </main>
   );
-}
-
-function useStateRef<T>(v: T) {
-  const [ref] = useState(() => ({ current: v }));
-  ref.current = v;
-  return ref;
 }
 
 function Results({ state, run, show }: { state: WheelState; run: (p: Promise<Result>) => Promise<Result>; show: (m: string) => void }) {
@@ -245,15 +216,8 @@ function Settings({ state, usingEvent, run, disabled }: { state: WheelState; usi
   useEffect(() => setGifts(leftNames), [state.wins.length]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <details className="card-pop p-3 p-md-4 mb-5 wheel-settings">
-      <summary className="h5 mb-0"><i className="bi bi-pencil-square me-2" />ตั้งค่า: ของรางวัล · โหมด · รายชื่อ</summary>
+      <summary className="h5 mb-0"><i className="bi bi-pencil-square me-2" />ตั้งค่า: ของรางวัล · รายชื่อสำรอง</summary>
       <fieldset disabled={disabled} className="mt-3">
-        <div className="mb-3">
-          <div className="fw-bold mb-1">วิธีได้ของรางวัล</div>
-          <div className="btn-group" role="group">
-            <button type="button" className={`btn btn-pop ${state.mode === 'pick' ? '' : 'btn-pop-cream'}`} aria-pressed={state.mode === 'pick'} onClick={() => void run(wheelApi.setMode('pick'))}>ผู้โชคดีเลือกเอง (iPad)</button>
-            <button type="button" className={`btn btn-pop ${state.mode === 'random' ? '' : 'btn-pop-cream'}`} aria-pressed={state.mode === 'random'} onClick={() => void run(wheelApi.setMode('random'))}>สุ่มด้วยวงล้อ</button>
-          </div>
-        </div>
         <div className="row g-3">
           <div className="col-md-6">
             <label htmlFor="in-gifts" className="form-label fw-bold">ของรางวัลที่ยังเหลือ บรรทัดละชิ้น ({gifts.split('\n').filter((x) => x.trim()).length})</label>
