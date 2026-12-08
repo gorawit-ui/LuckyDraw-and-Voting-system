@@ -38,7 +38,7 @@ export default function GachaStage() {
   return (
     <main className="stage-root stage-lucky">
       <div className="stage-inner">
-        <div className="stage-title">จับฉลากของขวัญ {room && `· ห้อง ${room.id}`}</div>
+        <div className="stage-title">จับของขวัญพนักงาน {room && `· ห้อง ${room.id}`}</div>
 
         {!room && (
           <section className="text-center">

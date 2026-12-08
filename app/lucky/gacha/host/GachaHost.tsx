@@ -2,6 +2,7 @@
 import { CountdownControl } from '@/components/gacha/Countdown';
 import type { Timer } from '@/lib/shared/timer';
 import Link from 'next/link';
+import NotArrived from '@/components/event/NotArrived';
 import { useState } from 'react';
 import CapsuleAnim from '@/components/gacha/CapsuleAnim';
 import ConnBanner from '@/components/ConnBanner';
@@ -18,7 +19,7 @@ import { useNow, useToast } from '@/lib/vote/hooks';
 const STEPS: [Room['status'], string][] = [['open', 'รอคนลงทะเบียน'], ['locked', 'ล็อกรายชื่อ + สุ่ม'], ['drawn', 'สุ่มแล้ว']];
 
 export default function GachaHost() {
-  return <HostGate title="host จับฉลากของขวัญ"><Inner /></HostGate>;
+  return <HostGate title="host จับของขวัญพนักงาน"><Inner /></HostGate>;
 }
 
 function Inner() {
@@ -30,7 +31,7 @@ function Inner() {
     <main className="container-xxl py-3 py-md-4">
       <ConnBanner conn={conn} host />
       <header className="d-flex flex-wrap align-items-center gap-2 mb-3">
-        <h1 className="display-pop mb-0 me-auto" style={{ fontSize: 'clamp(1.6rem, 5vw, 2.6rem)' }}>🎁 จับฉลาก · {room.id}</h1>
+        <h1 className="display-pop mb-0 me-auto" style={{ fontSize: 'clamp(1.6rem, 5vw, 2.6rem)' }}>🎁 จับของขวัญพนักงาน · {room.id}</h1>
         <span className="chip-pop" title="PIN ของงาน ใช้เข้าหน้า host ทุกเกม"><i className="bi bi-key-fill" />PIN {hostPin}</span>
         <Link href="/checkin/host" className="btn btn-sm btn-pop btn-pop-cream"><i className="bi bi-person-lines-fill me-1" />ลงทะเบียน / ลงแทน</Link>
         <Link href="/lucky/gacha/stage" target="_blank" className="btn btn-sm btn-pop"><i className="bi bi-easel me-1" />เปิดจอเวที</Link>
@@ -64,7 +65,7 @@ function Setup({ room, run }: { room: Room; run: Run }) {
       <div className="col-lg-8">
         <div className="card-pop p-3 p-md-4 mb-3">
           <div className="d-flex flex-wrap align-items-center gap-2 mb-2">
-            <h2 className="h4 mb-0 me-auto"><i className="bi bi-people-fill me-2" />{open ? 'ร่วมจับฉลาก (ทุกคนที่ลงทะเบียน)' : 'รายชื่อที่ล็อกไว้'} <span className="badge text-bg-dark fs-6">{room.members.length} คน</span></h2>
+            <h2 className="h4 mb-0 me-auto"><i className="bi bi-people-fill me-2" />{open ? 'ร่วมจับของขวัญ (ทุกคนที่ลงทะเบียน)' : 'รายชื่อที่ล็อกไว้'} <span className="badge text-bg-dark fs-6">{room.members.length} คน</span></h2>
           </div>
           <div className="d-flex flex-wrap gap-2 mb-1 member-chips">
             {members.map((m) => (
@@ -76,11 +77,12 @@ function Setup({ room, run }: { room: Room; run: Run }) {
           </div>
           {open && <p className="small mt-2 mb-0"><i className="bi bi-info-circle me-1" />ลงแทนคนที่ส่งของขวัญมาแต่ไม่ได้มา ได้ที่ <Link href="/checkin/host">หน้าลงทะเบียน</Link></p>}
         </div>
+        {open && <NotArrived />}
       </div>
       <div className="col-lg-4">
         {open ? (
           <div className="card-pop p-3 p-md-4 text-center">
-            <h2 className="h5">QR ลงทะเบียน (ลงแล้ว = อยู่ในห้องจับฉลาก)</h2>
+            <h2 className="h5">QR ลงทะเบียน (ลงแล้ว = อยู่ในรอบจับของขวัญ)</h2>
             <QrCode text={joinUrl} size={200} className="mx-auto" />
             <p className="small mt-2 text-break">{joinUrl}</p>
             <p className="small fw-semibold">ล็อกแล้ว คนที่มาลงทะเบียนทีหลังจะไม่ได้ร่วมรอบนี้</p>
@@ -136,7 +138,7 @@ function Drawn({ room, run, timer }: { room: Room; run: Run; timer: Timer | null
     <div className="row g-3">
       <div className="col-lg-8">
         <div className="card-pop p-3 p-md-4">
-          <h2 className="h4"><i className="bi bi-table me-2" />ผลการจับฉลาก</h2>
+          <h2 className="h4"><i className="bi bi-table me-2" />ผลจับของขวัญพนักงาน</h2>
           <div className="table-responsive">
             <table className="table table-sm result-table mb-0">
               <thead><tr><th>ชื่อคุณ</th><th>ได้รับของขวัญจาก</th></tr></thead>
@@ -171,7 +173,7 @@ function Drawn({ room, run, timer }: { room: Room; run: Run; timer: Timer | null
           <button type="button" className="btn btn-pop btn-pop-cream w-100" onClick={() => setAsk(true)}><i className="bi bi-plus-circle me-1" />เริ่มรอบใหม่</button>
         </div>
       </div>
-      <Modal open={ask} onClose={() => setAsk(false)} title="เริ่มรอบจับฉลากใหม่?"
+      <Modal open={ask} onClose={() => setAsk(false)} title="เริ่มรอบจับของขวัญพนักงานใหม่?"
         footer={<><button type="button" className="btn btn-pop btn-pop-cream" onClick={() => setAsk(false)}>ยกเลิก</button>
           <button type="button" className="btn btn-pop" onClick={() => { setAsk(false); void run(gachaApi.newRound()); }}>เริ่มรอบใหม่</button></>}>
         ผลรอบนี้จะหายจากจอ (ดาวน์โหลด CSV ไว้ก่อน ถ้ายังไม่ได้ส่งเข้าชีท) · การลงทะเบียนยังอยู่ ทุกคนอยู่ในรอบใหม่อัตโนมัติ

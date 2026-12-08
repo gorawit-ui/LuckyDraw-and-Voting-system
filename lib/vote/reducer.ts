@@ -8,7 +8,7 @@
 import { fail, ok, type Out } from '@/lib/shared/result';
 import { userIdOf } from '@/lib/event/logic';
 import type { Deps } from '@/lib/shared/registry';
-import { approved, castVote, currentRunoff, deptsOf, isOpen, tieGroups, VOTE_ERROR_TH } from './logic';
+import { approved, castVote, CLOSE_MS, currentRunoff, deptsOf, isOpen, prizeCount, tieGroups, VOTE_ERROR_TH } from './logic';
 import { seedState, uid } from './seed';
 import type { Contestant, VoteEvent, VoteState } from './types';
 
@@ -30,7 +30,25 @@ export function voteHydrate(s: VoteState, deps: Deps) {
   }));
   s.people = [...(ev?.roster ?? []),
     ...(ev?.attendees ?? []).filter((a) => !a.personId).map((a) => ({ id: a.id, full: a.full, nick: a.nick, team: a.team, committee: a.committee }))];
+  syncWalkers(s, ev?.attendees ?? []);
 }
+
+/** ติ๊ก "ลงประกวด Fashion Walk" ตอนลงทะเบียน = ผู้ประกวดเดี่ยวที่อนุมัติแล้ว (รหัสคงที่ cw_<คน> ทุกเครื่องได้ค่าเดียวกัน)
+ *  ซิงก์เฉพาะช่วงรับสมัคร — เปิดโหวตแล้วรายชื่อล็อก */
+function syncWalkers(s: VoteState, attendees: NonNullable<Deps['event']>['attendees']) {
+  const e = active(s);
+  if (!e || e.status !== 'registration') return;
+  const walkers = attendees.filter((a) => a.walk);
+  const ids = new Set(walkers.map(userIdOf));
+  e.contestants = e.contestants.filter((c) => c.src !== 'walk' || (!!c.slackId && ids.has(c.slackId)));
+  for (const a of walkers) {
+    const id = userIdOf(a);
+    if (e.contestants.some((c) => c.slackId === id && c.kind !== 'team')) continue;
+    e.contestants.push({ id: `cw_${id}`, name: a.nick || a.full, team: a.team, title: '', photo: null, emoji: '👑', hue: hueOf(id),
+      status: 'approved', slackId: id, kind: 'solo', members: [id], src: 'walk', createdAt: a.at });
+  }
+}
+const hueOf = (id: string) => [...id].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 360, 7);
 export const votePersist = (s: VoteState): VoteState => ({ ...s, users: [], people: [] });
 
 /** สมาชิกที่ส่งมา → เฉพาะรหัสที่มีในรายชื่อ ไม่ซ้ำ (สูงสุด 30 คน) */
@@ -38,18 +56,20 @@ const membersOf = (s: VoteState, x: unknown, first?: string | null) => {
   const ids = [first, ...(Array.isArray(x) ? x : [])].filter((id): id is string => typeof id === 'string' && s.people.some((p) => p.id === id));
   return [...new Set(ids)].slice(0, 30);
 };
-const teamOf = (s: VoteState, members: string[], typed: unknown) =>
-  members.length ? deptsOf(s, { members, team: '' } as Contestant).join(' + ') : str(typed).trim().slice(0, 60);
+const teamOf = (s: VoteState, members: string[]) => deptsOf(s, { members, team: '' } as Contestant).join(' + ');
+/** ชื่อที่ประกาศ = ชื่อเล่นจากรายชื่อ (ทีม = ชื่อเล่นสมาชิกต่อกัน) */
+const nameOf = (s: VoteState, members: string[]) =>
+  members.map((id) => s.people.find((p) => p.id === id)).map((p) => p?.nick || p?.full || '').filter(Boolean).join(' · ').slice(0, 80);
 
 const active = (s: VoteState) => s.events.find((e) => e.id === s.activeEventId) ?? s.events[0];
 const str = (x: unknown, max = 200) => (typeof x === 'string' ? x : '').slice(0, max);
-const photoOf = (x: unknown) => (typeof x === 'string' && x.startsWith('data:image/') && x.length < 400_000 ? x : null);
 const hostOnly = (fn: (s: VoteState, e: VoteEvent, args: unknown[], ctx: VoteCtx) => Out): Action => (s, args, ctx) =>
   ctx.isHost ? fn(s, active(s), args, ctx) : fail('เฉพาะ host ของงานนี้ — ใส่ PIN ของงานก่อน');
 const closeRound = (e: VoteEvent) => { e.status = 'closed'; e.endsAt = null; e.revealStep = 0; };
 
 export const voteActions: Record<string, Action> = {
   // ----- ผู้ใช้ทั่วไป -----
+  /** สมัครเองจากมือถือ: เดี่ยว = ตัวเอง · ทีม = ตัวเอง + เพื่อนจากรายชื่อ — อนุมัติทันที (ชื่อ/แผนกดึงจากรายชื่อ) */
   register(s, [input], ctx) {
     const e = active(s);
     const i = (input ?? {}) as Record<string, unknown>;
@@ -57,23 +77,24 @@ export const voteActions: Record<string, Action> = {
     if (!me || !s.users.some((u) => u.id === me)) return fail('ลงทะเบียนเข้างานก่อนนะ');
     if (e.status !== 'registration' || e.regClosed) return fail('ปิดรับสมัครแล้ว');
     if (e.contestants.some((c) => c.slackId === me)) return fail('คุณสมัครไว้แล้ว');
-    const name = str(i.name).trim().slice(0, 60), title = str(i.title).trim().slice(0, 80);
-    if (!name || !title) return fail('กรอกชื่อและชื่อชุดก่อนนะ');
     const kind = i.kind === 'team' ? 'team' : 'solo';
     const members = kind === 'team' ? membersOf(s, i.members, me) : membersOf(s, [], me);
+    if (!members.length) return fail('ไม่พบชื่อคุณในรายชื่อ — แจ้ง host');
     if (kind === 'team' && members.length < 2) return fail('เพิ่มเพื่อนในทีมอย่างน้อย 1 คน');
     e.contestants.push({
-      id: uid('c_'), name, team: teamOf(s, members, i.team), title, kind, members,
-      photo: photoOf(i.photo), emoji: '✨', hue: Math.floor(Math.random() * 360), status: 'pending', slackId: me, createdAt: ctx.now,
+      id: uid('c_'), name: nameOf(s, members), team: teamOf(s, members), title: '', kind, members,
+      photo: null, emoji: kind === 'team' ? '👯' : '👑', hue: Math.floor(Math.random() * 360), status: 'approved', slackId: me, createdAt: ctx.now,
     });
-    return ok('ส่งใบสมัครแล้ว รอ host อนุมัติ');
+    return ok('👑 ลงประกวด Fashion Walk แล้ว!');
   },
   withdraw(s, _a, ctx) {
     const e = active(s);
-    const c = e.contestants.find((x) => x.slackId === ctx.me && x.status === 'pending');
-    if (!c) return fail('ไม่มีใบสมัครที่รออนุมัติ');
+    const c = e.contestants.find((x) => x.slackId === ctx.me);
+    if (!c) return fail('คุณยังไม่ได้สมัคร');
+    if (e.status !== 'registration') return fail('เปิดโหวตแล้ว ถอนไม่ได้');
+    if (c.src === 'walk') return fail('สมัครไว้ตอนลงทะเบียน — แจ้ง host ให้ยกเลิก');
     e.contestants = e.contestants.filter((x) => x !== c);
-    return ok('ถอนใบสมัครแล้ว');
+    return ok('ถอนการสมัครแล้ว');
   },
   vote(s, [cid], ctx) {
     const e = active(s);
@@ -91,52 +112,47 @@ export const voteActions: Record<string, Action> = {
   },
 
   // ----- Host: สถานะงาน -----
-  setDuration: hostOnly((_s, e, [min]) => {
-    const m = Number(min);
-    if (!Number.isFinite(m) || m < 1 || m > 120) return fail('ตั้งเวลาได้ 1–120 นาที');
-    e.durationMin = Math.round(m); return ok();
-  }),
-  openVoting: hostOnly((_s, e, [min], ctx) => {
+  /** เปิดโหวต (ไม่จับเวลา) — ปิดด้วยปุ่ม "ปิดโหวต" ที่นับถอยหลัง 30 วินาที */
+  openVoting: hostOnly((_s, e) => {
     if (e.status !== 'registration') return fail('เปิดโหวตได้จากสถานะ "เปิดรับสมัคร" เท่านั้น');
-    if (!approved(e).length) return fail('ต้องมีผู้ประกวดที่อนุมัติแล้วอย่างน้อย 1 คน');
-    const m = Number(min);
-    if (Number.isFinite(m) && m >= 1 && m <= 120) e.durationMin = Math.round(m);
-    e.status = 'voting'; e.regClosed = true; e.endsAt = ctx.now + e.durationMin * 60_000; return ok('เปิดโหวตแล้ว');
+    if (!approved(e).length) return fail('ต้องมีผู้ประกวดอย่างน้อย 1 คน');
+    e.status = 'voting'; e.regClosed = true; e.endsAt = null; return ok('เปิดโหวตแล้ว');
   }),
   /** ปิด/เปิดรับสมัคร — ปิดแล้วจอทีวีเลิกโชว์ประกาศรับสมัคร มือถือเลิกโชว์ฟอร์ม */
   setRegistration: hostOnly((_s, e, [open]) => {
     if (e.status !== 'registration') return fail('เปิดโหวตแล้ว ปิดรับสมัครอัตโนมัติ');
     e.regClosed = !open; return ok(open ? 'เปิดรับสมัครแล้ว' : 'ปิดรับสมัครแล้ว — จอทีวีโชว์ผู้ประกวดแทน');
   }),
-  addMinute: hostOnly((_s, e) => {
-    if ((e.status !== 'voting' && e.status !== 'runoff') || !e.endsAt) return fail('ยังไม่ได้เปิดโหวต');
-    e.endsAt += 60_000; return ok('เพิ่ม 1 นาที');
-  }),
-  closeVoting: hostOnly((_s, e) => {
+  /** ปิดโหวต: ครั้งแรก = นับถอยหลัง 30 วินาที (ทุกจอเห็น) · กดอีกครั้งระหว่างนับ = ปิดทันที */
+  closeVoting: hostOnly((_s, e, [now0], ctx) => {
     if (e.status !== 'voting' && e.status !== 'runoff') return fail('ไม่ได้อยู่ในช่วงโหวต');
     const runoff = e.status === 'runoff';
+    if (!e.endsAt && now0 !== 'now') { e.endsAt = ctx.now + CLOSE_MS; return ok(`นับถอยหลัง ${CLOSE_MS / 1000} วินาที แล้วปิดโหวต`); }
     closeRound(e); return ok(runoff ? 'ปิดโหวตรอบตัดสินแล้ว' : 'ปิดโหวตแล้ว');
   }),
+  /** ยกเลิกนับถอยหลัง → โหวตต่อ */
+  cancelClose: hostOnly((_s, e, _a, ctx) => {
+    if ((e.status !== 'voting' && e.status !== 'runoff') || !e.endsAt || ctx.now >= e.endsAt) return fail('ไม่ได้นับถอยหลังอยู่');
+    e.endsAt = null; return ok('ยกเลิกนับถอยหลัง เปิดโหวตต่อ');
+  }),
   /** คะแนนเท่ากัน → โหวตรอบตัดสินเฉพาะกลุ่มนี้ [ids, นาที] */
-  startRunoff: hostOnly((_s, e, [ids, min], ctx) => {
+  startRunoff: hostOnly((_s, e, [ids], ctx) => {
     if (e.status !== 'closed' || e.revealStep > 0) return fail('เปิดรอบตัดสินได้หลังปิดโหวต และก่อนเริ่มประกาศผล');
     const want = Array.isArray(ids) ? ids.map(String) : [];
     const group = tieGroups(e).find((g) => g.length === want.length && g.every((r) => want.includes(r.c.id)));
     if (!group) return fail('กลุ่มนี้ไม่ได้คะแนนเท่ากันแล้ว — โหลดหน้าใหม่');
-    const m = Number(min);
-    const minutes = Number.isFinite(m) && m >= 1 && m <= 30 ? Math.round(m) : 2;
     e.runoffs = [...(e.runoffs ?? []), { id: uid('r_'), ids: group.map((r) => r.c.id), votes: [], at: ctx.now }];
-    e.status = 'runoff'; e.endsAt = ctx.now + minutes * 60_000;
-    return ok(`เปิดโหวตรอบตัดสิน ${group.length} คน (${minutes} นาที) — ทุกคนคนละ 1 คะแนน`);
+    e.status = 'runoff'; e.endsAt = null;
+    return ok(`เปิดโหวตรอบตัดสิน ${group.length} คน — ทุกคนคนละ 1 คะแนน`);
   }),
-  reopen: hostOnly((_s, e, _a, ctx) => {
+  reopen: hostOnly((_s, e) => {
     if (e.status !== 'closed') return fail('เปิดต่อได้หลังปิดโหวตเท่านั้น');
     if (e.runoffs?.length) return fail('มีโหวตรอบตัดสินแล้ว เปิดรอบหลักต่อไม่ได้');
-    e.status = 'voting'; e.endsAt = ctx.now + 120_000; e.revealStep = 0; return ok('เปิดโหวตต่ออีก 2 นาที');
+    e.status = 'voting'; e.endsAt = null; e.revealStep = 0; return ok('เปิดโหวตต่อแล้ว');
   }),
   revealNext: hostOnly((_s, e) => {
     if (e.status !== 'closed' && e.status !== 'revealed') return fail('ต้องปิดโหวตก่อน');
-    const n = approved(e).length;
+    const n = prizeCount(e);
     if (e.revealStep >= n) return fail('เปิดครบแล้ว');
     e.revealStep += 1; if (e.revealStep >= n) e.status = 'revealed'; return ok();
   }),
@@ -181,21 +197,22 @@ export const voteActions: Record<string, Action> = {
   }),
   removeContestant: hostOnly((_s, e, [id]) => {
     if (e.status !== 'registration') return fail('รายชื่อล็อกแล้วหลังเปิดโหวต');
+    if (e.contestants.find((x) => x.id === id)?.src === 'walk') return fail('คนนี้ติ๊กลงประกวดตอนลงทะเบียน — ยกเลิกที่หน้าลงทะเบียน (host)');
     e.contestants = e.contestants.filter((x) => x.id !== id); return ok('ลบแล้ว');
   }),
+  /** host เพิ่มผู้ประกวดจากรายชื่อ (เดี่ยว 1 คน / ทีมหลายคน) — ชื่อ/แผนกดึงจากรายชื่อ */
   addContestant: hostOnly((s, e, [input], ctx) => {
     const i = (input ?? {}) as Record<string, unknown>;
     if (e.status !== 'registration') return fail('รายชื่อล็อกแล้วหลังเปิดโหวต');
-    const name = str(i.name).trim().slice(0, 60), title = str(i.title).trim().slice(0, 80);
-    if (!name || !title) return fail('กรอกชื่อและชื่อชุดก่อน');
     const kind = i.kind === 'team' ? 'team' : 'solo';
-    const members = membersOf(s, i.members);
-    const slackId = kind === 'solo' ? members[0] ?? (str(i.slackId, 40) || null) : null;
-    if (slackId && e.contestants.some((c) => c.slackId === slackId)) return fail('คนนี้มีชื่อในรายการแล้ว');
-    const c: Contestant = { id: uid('c_'), name, team: teamOf(s, members, i.team), title, photo: photoOf(i.photo), slackId, kind, members,
-      emoji: '⭐', hue: Math.floor(Math.random() * 360), status: 'approved', createdAt: ctx.now };
-    e.contestants.push(c);
-    return ok('เพิ่มผู้ประกวดแล้ว');
+    const members = membersOf(s, i.members).slice(0, kind === 'solo' ? 1 : 30);
+    if (!members.length) return fail('เลือกชื่อจากรายชื่อก่อน');
+    if (kind === 'team' && members.length < 2) return fail('ทีมต้องมีอย่างน้อย 2 คน');
+    const slackId = kind === 'solo' ? members[0] : null;
+    if (slackId && e.contestants.some((c) => c.slackId === slackId && c.kind !== 'team')) return fail('คนนี้มีชื่อในรายการแล้ว');
+    e.contestants.push({ id: uid('c_'), name: nameOf(s, members), team: teamOf(s, members), title: '', photo: null, slackId, kind, members,
+      emoji: kind === 'team' ? '👯' : '👑', hue: Math.floor(Math.random() * 360), status: 'approved', createdAt: ctx.now });
+    return ok(`เพิ่ม ${nameOf(s, members)} แล้ว`);
   }),
 
   // ----- ผู้ใช้และสิทธิ์: มาจากการลงทะเบียน (แก้กรรมการที่รายชื่อพนักงานในหน้าลงทะเบียน) -----

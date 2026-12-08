@@ -7,7 +7,8 @@ import Modal from '@/components/vote/Modal';
 import { cleanName, isLucky, LUCKY_MAX, LUCKY_MIN } from '@/lib/event/logic';
 import { eventApi } from '@/lib/event/store';
 import type { EventState, Person } from '@/lib/event/types';
-import { MASCOT } from '@/lib/site';
+import { MASCOT, ZONE } from '@/lib/site';
+import { useVote } from '@/lib/vote/mock-store';
 
 /**
  * ลงทะเบียนเข้างาน (ครั้งเดียว ใช้ทุกเกม — PRODUCT.md D11)
@@ -23,6 +24,10 @@ export default function CheckInFlow({ event, removed, show, title = 'ลงท�
   const [num, setNum] = useState('');
   const [ask, setAsk] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [walk, setWalk] = useState(false);
+  // ติ๊กลงประกวดได้เฉพาะตอน Fashion Vote ยังรับสมัคร
+  const vote = useVote().event;
+  const walkOpen = !!vote && vote.status === 'registration' && !vote.regClosed;
   const taken = useMemo(() => new Set(event.attendees.map((m) => m.personId).filter((x): x is string => !!x)), [event.attendees]);
   const useRoster = roster.length > 0;
   const sending = useRef(false);
@@ -38,7 +43,7 @@ export default function CheckInFlow({ event, removed, show, title = 'ลงท�
   const ready2 = isLucky(lucky);
   const submit = async () => {
     setBusy(true); sending.current = true;
-    const r = await eventApi.checkIn(person?.id ?? null, typed, lucky);
+    const r = await eventApi.checkIn(person?.id ?? null, typed, lucky, walkOpen && walk);
     sending.current = false; setBusy(false); setAsk(false);
     if (!r.ok) { show(r.error); setStep(/เลข|รหัส/.test(r.error) ? 2 : 1); }
   };
@@ -54,7 +59,7 @@ export default function CheckInFlow({ event, removed, show, title = 'ลงท�
             <img src={MASCOT('gacha')} alt="" width={720} height={720} style={{ width: 110, height: 'auto' }} />
           </div>
           <h2 className="h3 text-center mb-1">{title}</h2>
-          <p className="text-center small mb-3">ทำครั้งเดียว ใช้ได้ทุกเกม: จับฉลากของขวัญ · วงล้อ · Fashion Vote</p>
+          <p className="text-center small mb-3">ทำครั้งเดียว ใช้ได้ทุกเกม: {ZONE.gacha} · {ZONE.wheel} · Fashion Vote</p>
           <h3 className="h5">1. หาชื่อของคุณ</h3>
           {useRoster
             ? <PersonPicker roster={roster} taken={taken} value={person} onChange={setPerson} autoFocus />
@@ -64,6 +69,13 @@ export default function CheckInFlow({ event, removed, show, title = 'ลงท�
                   onChange={(e) => setTyped(e.target.value)} autoComplete="off" autoFocus />
                 <div className="form-text">ใส่ชื่อเล่นและทีม เช่น <b>เบนซ์ (GM)</b> กันชื่อชนกัน</div>
               </>}
+          {walkOpen && (
+            <label className={`walk-tick mt-3 ${walk ? 'is-on' : ''}`} htmlFor="g-walk">
+              <input id="g-walk" type="checkbox" className="form-check-input" checked={walk} onChange={(e) => setWalk(e.target.checked)} />
+              <span className="walk-crown" aria-hidden>👑</span>
+              <span><b>ลงประกวด Fashion Walk</b><br /><span className="small">ประกวดเดี่ยว · ขึ้นรายชื่อทันที (ทีมสมัครที่หน้า Fashion Vote)</span></span>
+            </label>
+          )}
           <button type="button" className="btn btn-pop btn-lg w-100 mt-3" disabled={!hasName} onClick={() => setStep(2)}>
             ถัดไป <i className="bi bi-arrow-right" />
           </button>
@@ -82,10 +94,16 @@ export default function CheckInFlow({ event, removed, show, title = 'ลงท�
       <p className="small text-center mt-3 mb-0">งาน {event.id}</p>
       <Modal open={ask} onClose={() => setAsk(false)} title="เช็กข้อมูลครั้งสุดท้าย"
         footer={<>
-          <button type="button" className="btn btn-pop btn-pop-cream" onClick={() => setAsk(false)}><i className="bi bi-pencil me-1" />แก้ไข</button>
-          <button type="button" className="btn btn-pop btn-pop-green btn-lg" disabled={busy} onClick={() => void submit()}>OK ลงทะเบียน</button>
+          <button type="button" className="btn btn-pop btn-pop-cream" onClick={() => { setAsk(false); if (walk) setStep(1); }}><i className="bi bi-pencil me-1" />แก้ไข</button>
+          <button type="button" className="btn btn-pop btn-pop-green btn-lg" disabled={busy} onClick={() => void submit()}>{walkOpen && walk ? 'OK ลงทะเบียน + ประกวด' : 'OK ลงทะเบียน'}</button>
         </>}>
-        {isLucky(lucky) && <LuckyCard m={{ ...who, lucky }} caption={committee ? '🏅 กรรมการ (โหวต +10)' : undefined} />}
+        {isLucky(lucky) && <LuckyCard m={{ ...who, lucky }} walk={walkOpen && walk} caption={committee ? '🏅 กรรมการ (โหวต +10)' : undefined} />}
+        {walkOpen && walk && (
+          <div className="alert alert-warning border-2 border-dark mt-3 mb-0">
+            <div className="fw-bold fs-5"><span aria-hidden>👑</span> ต้องการเข้าร่วมการประกวด Fashion Walk ใช่ไหม?</div>
+            <div className="small">ผู้ประกวดลงคะแนนโหวตไม่ได้ · ไม่ประกวดแล้ว กด &quot;แก้ไข&quot; แล้วเอาติ๊กออก</div>
+          </div>
+        )}
         <p className="small mt-3 mb-0">ชื่อและเลขต้องตรงกับการ์ดในมือ — กด OK แล้วแก้เองไม่ได้ (แจ้ง host ให้แก้แทน)</p>
       </Modal>
     </div>

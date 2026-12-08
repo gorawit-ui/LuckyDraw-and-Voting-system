@@ -51,7 +51,7 @@ export const gachaActions: Record<string, Action> = {
     if (room.status !== 'open') return fail('ล็อกอยู่แล้ว');
     if (ctx.event.attendees.length < MIN_MEMBERS) return fail(`ต้องมีคนลงทะเบียนอย่างน้อย ${MIN_MEMBERS} คน`);
     room.members = [...ctx.event.attendees].sort((a, b) => a.lucky - b.lucky);
-    room.status = 'locked'; return ok('ล็อกรายชื่อจับฉลากแล้ว — คนที่มาลงทะเบียนหลังจากนี้ไม่ได้ร่วมรอบนี้');
+    room.status = 'locked'; return ok('ล็อกรายชื่อแล้ว — คนที่มาลงทะเบียนหลังจากนี้ไม่ได้ร่วมรอบนี้');
   }),
   unlock: hostOnly((room) => {
     if (room.status !== 'locked') return fail('ปลดล็อกได้เฉพาะก่อนสุ่ม');

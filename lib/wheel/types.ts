@@ -32,7 +32,9 @@ export type WheelState = {
   eventId: string;
   gifts: Gift[];
   selected: string | null; // ของที่ host เลือกไว้สำหรับรอบถัดไป
-  manualNames: string[]; // ใช้เมื่อยังไม่มีใครลงทะเบียน (ใช้วงล้อแบบเดี่ยวๆ ได้)
+  manualNames: string[]; // ชื่อตัวอย่าง ใช้เมื่อยังไม่มีใครลงทะเบียนและไม่ได้เพิ่มชื่อเอง
+  /** host เพิ่ม/แก้ชื่อเอง — รวมกับคนที่ลงทะเบียนบนวงล้อเสมอ (คนที่ไม่ได้ลงทะเบียน แต่มีสิทธิ์ลุ้น) */
+  extraNames?: string[];
   skipped: string[]; // คนที่ไม่อยู่ตอนถูกสุ่ม (ข้ามไป คืนสิทธิ์ได้ในตั้งค่า)
   wins: Win[];
   spin: Spin | null;

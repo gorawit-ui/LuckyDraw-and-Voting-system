@@ -3,7 +3,7 @@ import { MASCOT, STICKER, site, zones } from '@/lib/site';
 
 const steps = [
   { icon: 'bi-qr-code-scan', title: 'สแกน QR', text: 'เปิดบนมือถือได้ทันที ไม่ต้องลงแอป' },
-  { icon: 'bi-hand-index-thumb', title: 'เลือกเกม', text: 'แตะซองที่อยากเล่น — วงล้อ กาชาปอง หรือโหวต' },
+  { icon: 'bi-hand-index-thumb', title: 'เลือกเกม', text: 'แตะซองที่อยากเล่น — จับของขวัญบริษัท จับของขวัญพนักงาน หรือโหวต' },
   { icon: 'bi-stars', title: 'ลุ้นบนจอใหญ่', text: 'ผลขึ้นจอเวทีพร้อมกันทุกเครื่อง โปร่งใส ตรวจได้' },
 ];
 

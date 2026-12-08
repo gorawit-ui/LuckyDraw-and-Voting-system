@@ -16,6 +16,9 @@ export const site = {
   logo: '/brand/logo.webp' as string | null,
 };
 
+/** ชื่อเกมใน Lucky Zone (ใช้ทุกที่ที่โชว์ผู้ใช้) — เดิมเรียก "ตู้กาชาปอง" / "วงล้อ" */
+export const ZONE = { gacha: 'จับของขวัญพนักงาน', wheel: 'จับของขวัญบริษัท' } as const;
+
 /** group: guest = มือถือผู้ร่วมงาน · stage = จอทีวี/โปรเจกเตอร์ · host = หลังบ้าน (เมนูรวม hostLinks) */
 export type ZoneLink = { href: string; label: string; icon: string; note?: string; mascot?: string; group: 'guest' | 'stage' | 'host' };
 export type Zone = {
@@ -36,18 +39,18 @@ export const zones: Zone[] = [
     key: 'lucky',
     href: '/lucky',
     title: 'Lucky Zone',
-    subtitle: 'ลงทะเบียนครั้งเดียว · วงล้อของขวัญบริษัท + จับฉลากแลกของขวัญ',
+    subtitle: `ลงทะเบียนครั้งเดียว · ${ZONE.wheel} (วงล้อ) + ${ZONE.gacha} (แลกของขวัญ)`,
     emoji: '🎡',
     image: '/brand/zones/lucky.webp',
     packClass: 'pack-lucky',
     tag: '2 เกม',
     links: [
-      { group: 'guest', href: '/lucky/gacha', label: 'ตู้กาชาปอง', icon: 'bi-gift', note: 'มือถือทุกคน · จับฉลากของขวัญด้วย Lucky Number', mascot: '/brand/mascot/gacha.webp' },
+      { group: 'guest', href: '/lucky/gacha', label: ZONE.gacha, icon: 'bi-gift', note: 'มือถือทุกคน · จับของขวัญที่เพื่อนเอามาด้วย Lucky Number', mascot: '/brand/mascot/gacha.webp' },
       { group: 'guest', href: '/lucky/verify', label: 'ตรวจผลด้วยตัวเอง', icon: 'bi-shield-check' },
-      { group: 'stage', href: '/lucky/wheel/stage', label: 'วงล้อ · จอเวที', icon: 'bi-easel' },
-      { group: 'stage', href: '/lucky/gacha/stage', label: 'กาชาปอง · จอเวที', icon: 'bi-easel' },
-      { group: 'host', href: '/lucky/wheel', label: 'วงล้อของขวัญบริษัท', icon: 'bi-bullseye', note: 'host ถือ iPad · เลือกของแล้วหมุน', mascot: '/brand/mascot/wheel.webp' },
-      { group: 'host', href: '/lucky/gacha/host', label: 'กาชาปอง · host', icon: 'bi-sliders' },
+      { group: 'stage', href: '/lucky/wheel/stage', label: `${ZONE.wheel} · จอเวที`, icon: 'bi-easel' },
+      { group: 'stage', href: '/lucky/gacha/stage', label: `${ZONE.gacha} · จอเวที`, icon: 'bi-easel' },
+      { group: 'host', href: '/lucky/wheel', label: ZONE.wheel, icon: 'bi-bullseye', note: 'host ถือ iPad · เลือกของแล้วหมุน', mascot: '/brand/mascot/wheel.webp' },
+      { group: 'host', href: '/lucky/gacha/host', label: `${ZONE.gacha} · host`, icon: 'bi-sliders' },
     ],
     prototype: '/prototypes/lucky-wheel-gacha.html',
   },

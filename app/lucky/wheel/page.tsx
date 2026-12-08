@@ -1,5 +1,5 @@
 import WheelGame from './WheelGame';
-export const metadata = { title: 'วงล้อคู่' };
+export const metadata = { title: 'จับของขวัญบริษัท' };
 export default function Page() {
   return <WheelGame />;
 }

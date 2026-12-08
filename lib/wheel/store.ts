@@ -23,6 +23,7 @@ export const wheelApi = {
   next: () => call('next'),
   undoLast: () => call('undoLast'),
   setGifts: (text: string) => call('setGifts', text),
+  setExtraNames: (text: string) => call('setExtraNames', text),
   setManualNames: (text: string) => call('setManualNames', text),
   unskipAll: () => call('unskipAll'),
   resetResults: () => call('resetResults'),

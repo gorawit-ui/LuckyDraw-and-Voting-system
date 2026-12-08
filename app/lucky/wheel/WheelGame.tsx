@@ -27,7 +27,7 @@ const loadSound = () => { try { return localStorage.getItem('oc_wheel_sound') !=
  * จอเวที (/lucky/wheel/stage) แสดงตาม
  */
 export default function WheelGame() {
-  return <HostGate title="วงล้อของขวัญบริษัท (host)"><Inner /></HostGate>;
+  return <HostGate title="จับของขวัญบริษัท (host)"><Inner /></HostGate>;
 }
 
 function Inner() {
@@ -82,7 +82,7 @@ function Inner() {
         <h1 className="display-pop mb-0 me-auto d-flex align-items-center gap-2" style={{ fontSize: 'clamp(1.8rem, 5vw, 3rem)' }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={MASCOT(phase === 'done' ? 'winner' : phase === 'spinning' ? 'nervous' : 'wheel')} alt="" width={720} height={720} className="wheel-mascot" />
-          วงล้อของขวัญบริษัท
+          จับของขวัญบริษัท
         </h1>
         <span className="chip-pop" role="status" aria-live="polite">{status}</span>
         <button type="button" className="btn btn-pop btn-pop-cream btn-sm" aria-pressed={sound} title="เสียงเข็ม"
@@ -155,7 +155,9 @@ function Inner() {
         </>}
       </div>
       <p className="text-center text-cream small fw-semibold mb-4">
-        {usingEvent ? <>ชื่อบนวงล้อ = คนที่ลงทะเบียนเข้างาน ({event!.attendees.length} คน) · ได้รางวัลแล้วออกจากวง</> : <>ยังไม่มีใครลงทะเบียน — ใช้รายชื่อสำรองในตั้งค่า</>}
+        {usingEvent || state.extraNames?.length
+          ? <>ชื่อบนวงล้อ = คนที่ลงทะเบียน ({event?.attendees.length ?? 0} คน){state.extraNames?.length ? ` + เพิ่มเอง ${state.extraNames.length} ชื่อ` : ''} · ได้รางวัลแล้วออกจากวง</>
+          : <>ยังไม่มีใครลงทะเบียน — ใช้ชื่อตัวอย่าง (เพิ่ม/แก้ชื่อเองได้ในตั้งค่าด้านล่าง)</>}
         <span className="d-none d-md-inline"> · Space / Enter / รีโมต = ปุ่มหลัก</span>
       </p>
 
@@ -178,7 +180,7 @@ function Results({ state, run, show }: { state: WheelState; run: (p: Promise<Res
   return (
     <section className="card-pop p-3 p-md-4 mb-4">
       <div className="d-flex flex-wrap align-items-center gap-2 mb-3">
-        <h2 className="h4 mb-0 me-auto"><i className="bi bi-journal-check me-2" />ผลวงล้อ</h2>
+        <h2 className="h4 mb-0 me-auto"><i className="bi bi-journal-check me-2" />ผลจับของขวัญบริษัท</h2>
         <span className="chip-pop">{state.wins.length ? `${state.wins.length} รายการ` : 'ยังไม่มีรายการ'}</span>
         {unsent.length > 0 && <button type="button" className="btn btn-pop btn-sm" onClick={() => unsent.forEach((w) => void wheelApi.sendSheet(w))}><i className="bi bi-arrow-repeat me-1" />ส่งเข้าชีทอีกครั้ง ({unsent.length})</button>}
         <button type="button" className="btn btn-pop btn-pop-cream btn-sm" onClick={csv}><i className="bi bi-download me-1" />CSV</button>
@@ -211,12 +213,14 @@ function Results({ state, run, show }: { state: WheelState; run: (p: Promise<Res
 function Settings({ state, usingEvent, run, disabled }: { state: WheelState; usingEvent: boolean; run: (p: Promise<Result>) => Promise<Result>; disabled: boolean }) {
   const leftNames = giftsLeft(state).map((g) => g.name).join('\n');
   const [gifts, setGifts] = useState(leftNames);
-  const [names, setNames] = useState(state.manualNames.join('\n'));
+  const [names, setNames] = useState((state.extraNames ?? []).join('\n'));
+  const savedNames = (state.extraNames ?? []).join('\n');
+  useEffect(() => setNames(savedNames), [savedNames]);
   const [ask, setAsk] = useState(false);
   useEffect(() => setGifts(leftNames), [state.wins.length]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <details className="card-pop p-3 p-md-4 mb-5 wheel-settings">
-      <summary className="h5 mb-0"><i className="bi bi-pencil-square me-2" />ตั้งค่า: ของรางวัล · รายชื่อสำรอง</summary>
+      <summary className="h5 mb-0"><i className="bi bi-pencil-square me-2" />ตั้งค่า: ของรางวัล · เพิ่ม/แก้รายชื่อ</summary>
       <fieldset disabled={disabled} className="mt-3">
         <div className="row g-3">
           <div className="col-md-6">
@@ -226,18 +230,19 @@ function Settings({ state, usingEvent, run, disabled }: { state: WheelState; usi
             <div className="form-text">ของที่มีคนได้แล้วจะเก็บไว้ในผล ไม่หาย</div>
           </div>
           <div className="col-md-6">
-            <label htmlFor="in-names" className="form-label fw-bold">รายชื่อสำรอง (ใช้เมื่อยังไม่มีใครลงทะเบียน)</label>
-            <textarea id="in-names" className="form-control mb-2" rows={9} value={names} onChange={(e) => setNames(e.target.value)} disabled={usingEvent} />
-            <button type="button" className="btn btn-pop btn-pop-cream" disabled={usingEvent} onClick={() => void run(wheelApi.setManualNames(names))}>บันทึกรายชื่อสำรอง</button>
-            <div className="form-text">{usingEvent ? 'ตอนนี้ใช้รายชื่อคนที่ลงทะเบียนเข้างาน' : 'ใส่ชื่อบรรทัดละคน'}</div>
+            <label htmlFor="in-names" className="form-label fw-bold">เพิ่มชื่อเอง บรรทัดละคน ({names.split('\n').filter((x) => x.trim()).length})</label>
+            <textarea id="in-names" className="form-control mb-2" rows={9} value={names} onChange={(e) => setNames(e.target.value)}
+              placeholder={usingEvent ? 'เช่น คุณสมศรี (แขกรับเชิญ)' : state.manualNames.slice(0, 6).join('\n') + '\n…'} />
+            <button type="button" className="btn btn-pop" onClick={() => void run(wheelApi.setExtraNames(names))}><i className="bi bi-save me-1" />บันทึกรายชื่อ</button>
+            <div className="form-text">ขึ้นบนวงล้อรวมกับคนที่ลงทะเบียน{usingEvent ? '' : ' (ยังไม่มีใครลงทะเบียน + ไม่ได้เพิ่มชื่อ = ใช้ชื่อตัวอย่าง)'} · ลบบรรทัด = เอาออกจากวง · คนที่ได้ของแล้วยังอยู่ในผล</div>
           </div>
         </div>
         <div className="d-flex flex-wrap gap-2 mt-3">
           {state.skipped.length > 0 && <button type="button" className="btn btn-pop btn-pop-cream" onClick={() => void run(wheelApi.unskipAll())}>คืนสิทธิ์คนที่ถูกข้าม ({state.skipped.length})</button>}
-          <button type="button" className="btn btn-pop btn-pop-cream" onClick={() => setAsk(true)}><i className="bi bi-trash3 me-1" />ล้างผลวงล้อทั้งหมด</button>
+          <button type="button" className="btn btn-pop btn-pop-cream" onClick={() => setAsk(true)}><i className="bi bi-trash3 me-1" />ล้างผลทั้งหมด</button>
         </div>
       </fieldset>
-      <Modal open={ask} onClose={() => setAsk(false)} title="ล้างผลวงล้อ?"
+      <Modal open={ask} onClose={() => setAsk(false)} title="ล้างผลจับของขวัญบริษัท?"
         footer={<><button type="button" className="btn btn-pop btn-pop-cream" onClick={() => setAsk(false)}>ยกเลิก</button>
           <button type="button" className="btn btn-pop btn-pop-red" onClick={() => { setAsk(false); void run(wheelApi.resetResults()); }}>ล้างผล</button></>}>
         คืนของทุกชิ้นและคืนสิทธิ์ทุกคน (ดาวน์โหลด CSV ไว้ก่อน)

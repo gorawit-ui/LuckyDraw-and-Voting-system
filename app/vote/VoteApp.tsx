@@ -10,8 +10,7 @@ import UserChip from '@/components/vote/UserChip';
 import { burst } from '@/lib/fx';
 import { MASCOT } from '@/lib/site';
 import { useNow, useToast } from '@/lib/vote/hooks';
-import { resizeToDataUrl } from '@/lib/vote/image';
-import { approved, ballot, currentRunoff, fmtCountdown, isContestant, isOpen, myApplication, myVote, ownTeamBlocked, tally, teamLabel, weightOf } from '@/lib/vote/logic';
+import { approved, ballot, currentRunoff, fmtCountdown, isContestant, isOpen, memberList, myApplication, myVote, ownTeamBlocked, prizeCount, tally, teamLabel, weightOf } from '@/lib/vote/logic';
 import MemberPicker from '@/components/vote/MemberPicker';
 import { useEvent } from '@/lib/event/store';
 import { useVote, voteApi } from '@/lib/vote/mock-store';
@@ -82,74 +81,66 @@ function Registration({ state, event, user, show }: { state: VoteState; event: V
 }
 
 function MyApplication({ state, c, show }: { state: VoteState; c: Contestant; show: (m: string) => void }) {
+  const team = c.kind === 'team';
   return (
     <div className="card-pop p-3 p-md-4">
-      <h2 className="h4"><i className="bi bi-ticket-perforated me-2" />ใบสมัครของคุณ</h2>
+      <h2 className="h4"><span className="me-2" aria-hidden>👑</span>คุณลงประกวด Fashion Walk</h2>
       <div className="d-flex gap-3 align-items-center">
         <ContestantArt c={c} className="c-art-sm" />
-        <div>
-          <div className="fw-bold fs-5">{c.title}</div>
-          <div>{c.name} · {teamLabel(state, c)}</div>
-          <span className={`badge border border-dark mt-1 ${c.status === 'approved' ? 'text-bg-success' : 'text-bg-warning'}`}>
-            {c.status === 'approved' ? 'อนุมัติแล้ว' : 'รอ host อนุมัติ'}
-          </span>
+        <div className="min-w-0">
+          <div className="fw-bold fs-5">{c.name}</div>
+          <div className="small">{team ? `ทีม ${memberList(state, c).length} คน · ` : ''}{teamLabel(state, c)}</div>
+          <span className="badge border border-dark mt-1 text-bg-success">ผู้ประกวด</span>
         </div>
       </div>
-      {c.status === 'approved'
-        ? <p className="small mt-3 mb-0"><i className="bi bi-info-circle me-1" />ผู้ประกวดอยู่บนเวที จึงลงคะแนนไม่ได้นะ</p>
+      <p className="small mt-3 mb-0"><i className="bi bi-info-circle me-1" />ผู้ประกวดอยู่บนเวที จึงลงคะแนนไม่ได้นะ</p>
+      {c.src === 'walk'
+        ? <p className="small mt-1 mb-0">เปลี่ยนใจ? แจ้ง host ให้ยกเลิกได้ก่อนเปิดโหวต</p>
         : <button type="button" className="btn btn-sm btn-pop btn-pop-cream mt-3" onClick={() => void voteApi.withdraw().then((r) => show(r.ok ? r.msg ?? '' : r.error))}>
-            <i className="bi bi-x-circle me-1" />ถอนใบสมัคร
+            <i className="bi bi-x-circle me-1" />ถอนการสมัคร
           </button>}
     </div>
   );
 }
 
+/** สมัครเอง: เลือกเดี่ยว/ทีม (ทีม = ค้นชื่อเพื่อนจากรายชื่อ) — ชื่อ/แผนกดึงจากรายชื่อ ยืนยันอีกครั้งก่อนส่ง */
 function RegisterForm({ state, user, show }: { state: VoteState; user: User; show: (m: string) => void }) {
-  const [name, setName] = useState(user.name);
   const [kind, setKind] = useState<'solo' | 'team'>('solo');
   const [members, setMembers] = useState<string[]>([user.id]);
-  const [title, setTitle] = useState('');
-  const [photo, setPhoto] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [ask, setAsk] = useState(false);
   const [sending, setSending] = useState(false);
-  const onFile = async (f?: File) => {
-    if (!f) return;
-    setBusy(true);
-    try { setPhoto(await resizeToDataUrl(f)); } catch (e) { show((e as Error).message); } finally { setBusy(false); }
-  };
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const submit = async () => {
     setSending(true);
-    if (kind === 'team' && members.length < 2) { show('เพิ่มเพื่อนในทีมอย่างน้อย 1 คน'); return; }
-    const r = await voteApi.register({ name, team: user.dept, title, photo, kind, members: kind === 'team' ? members : [user.id] });
-    setSending(false);
+    const r = await voteApi.register({ kind, members: kind === 'team' ? members : [user.id] });
+    setSending(false); setAsk(false);
     show(r.ok ? r.msg ?? '' : r.error);
   };
   return (
-    <form className="card-pop p-3 p-md-4" onSubmit={submit}>
-      <h2 className="h4"><i className="bi bi-stars me-2" />สมัครประกวดชุด</h2>
-      <p className="small">กรอกข้อมูลและแนบรูปชุด host จะอนุมัติก่อนขึ้นรายชื่อให้โหวต</p>
+    <div className="card-pop p-3 p-md-4">
+      <h2 className="h4"><span className="me-2" aria-hidden>👑</span>ลงประกวด Fashion Walk</h2>
+      <p className="small">เลือกเดี่ยวหรือทีม ชื่อและแผนกดึงจากรายชื่อพนักงานให้อัตโนมัติ</p>
       <div className="btn-group w-100 mb-2" role="group" aria-label="ประกวดเดี่ยวหรือทีม">
         {(['solo', 'team'] as const).map((k) => (
           <button key={k} type="button" className={`btn btn-pop ${kind === k ? '' : 'btn-pop-cream'}`} aria-pressed={kind === k}
-            onClick={() => { setKind(k); setName(k === 'team' ? '' : user.name); }}>{k === 'solo' ? 'ประกวดเดี่ยว' : 'ประกวดเป็นทีม'}</button>
+            onClick={() => setKind(k)}>{k === 'solo' ? 'ประกวดเดี่ยว' : 'ประกวดเป็นทีม'}</button>
         ))}
       </div>
-      <div className="mb-2"><label className="form-label fw-bold" htmlFor="r-name">{kind === 'team' ? 'ชื่อทีมที่ให้ประกาศ' : 'ชื่อที่ให้ประกาศ'}</label>
-        <input id="r-name" className="form-control" value={name} onChange={(e) => setName(e.target.value)} required maxLength={60} /></div>
       {kind === 'team'
-        ? <div className="mb-2"><label className="form-label fw-bold" htmlFor="r-members">สมาชิกทีม (ค้นชื่อเพื่อน · ข้ามแผนกได้)</label>
+        ? <div className="mb-3"><label className="form-label fw-bold" htmlFor="r-members">สมาชิกทีม (ค้นชื่อเพื่อน · ข้ามแผนกได้)</label>
             <MemberPicker id="r-members" people={state.people} value={members} onChange={setMembers} fixed={user.id} /></div>
-        : <p className="small mb-2"><i className="bi bi-diagram-3 me-1" />แผนก: <b>{user.dept || '—'}</b> (จากรายชื่อพนักงาน)</p>}
-      <div className="mb-2"><label className="form-label fw-bold" htmlFor="r-title">ชื่อชุด / คอนเซปต์</label>
-        <input id="r-title" className="form-control" value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={80} placeholder="เช่น ราชินีมัทฉะ" /></div>
-      <div className="mb-3"><label className="form-label fw-bold" htmlFor="r-photo">รูปชุด (ไม่ใส่ก็ได้)</label>
-        <input id="r-photo" type="file" accept="image/*" className="form-control" onChange={(e) => onFile(e.target.files?.[0])} />
-        {busy && <div className="small mt-1"><span className="spinner-border spinner-border-sm me-1" />กำลังย่อรูป…</div>}
-        {photo && <ContestantArt c={{ photo, emoji: '', hue: 0, name }} className="c-art-sm mt-2" />}
-      </div>
-      <button type="submit" className="btn btn-pop w-100" disabled={busy || sending}><i className="bi bi-send me-1" />ส่งใบสมัคร</button>
-    </form>
+        : <p className="mb-3"><b>{user.name}</b> · แผนก {user.dept || '—'}</p>}
+      <button type="button" className="btn btn-pop w-100" disabled={sending || (kind === 'team' && members.length < 2)} onClick={() => setAsk(true)}>
+        <span className="me-1" aria-hidden>👑</span>ลงประกวด
+      </button>
+      <Modal open={ask} onClose={() => setAsk(false)} title="ยืนยันอีกครั้ง"
+        footer={<>
+          <button type="button" className="btn btn-pop btn-pop-cream" onClick={() => setAsk(false)}>ยังก่อน</button>
+          <button type="button" className="btn btn-pop btn-pop-green" disabled={sending} onClick={() => void submit()}>ใช่ ลงประกวด</button>
+        </>}>
+        <p className="fs-5 fw-bold mb-2">ต้องการเข้าร่วมการประกวด Fashion Walk {kind === 'team' ? `เป็นทีม ${members.length} คน` : ''} ใช่ไหม?</p>
+        <p className="small mb-0">ผู้ประกวดลงคะแนนโหวตไม่ได้ · ชื่อขึ้นจอเวทีทันที</p>
+      </Modal>
+    </div>
   );
 }
 
@@ -192,15 +183,15 @@ function Voting({ state, event, user, show }: { state: VoteState; event: VoteEve
           <div className="small">เลือกชุดที่ชอบที่สุด 1 ชุด · ยืนยันแล้วแก้ไขไม่ได้{user.isManager && ' · กรรมการโหวตผู้ประกวดแผนกเดียวกับตัวเองไม่ได้'}</div>
         </div>
         <div className="text-center">
-          <div className="small fw-bold">เหลือเวลา</div>
-          <div className={`countdown ${remain < 30_000 ? 'is-hurry' : ''}`}>{open ? fmtCountdown(remain) : 'หมดเวลา'}</div>
+          <div className="small fw-bold">{event.endsAt ? 'ปิดโหวตใน' : 'สถานะ'}</div>
+          <div className={`countdown ${event.endsAt ? 'is-hurry' : ''}`}>{!open ? 'ปิดแล้ว' : event.endsAt ? fmtCountdown(remain) : 'เปิดโหวต'}</div>
         </div>
       </div>
       <ContestantGrid state={state} list={list} selected={sel} onSelect={open ? setSel : undefined} blocked={blocked} />
       <div className={`vote-bar ${picked ? 'show' : ''}`}>
         <div className="container d-flex align-items-center gap-3">
           {picked && <ContestantArt c={picked} className="c-art-xs" />}
-          <div className="me-auto text-truncate"><div className="fw-bold text-truncate">{picked?.title}</div><div className="small">{picked?.name}</div></div>
+          <div className="me-auto text-truncate"><div className="fw-bold text-truncate">{picked?.name}</div><div className="small text-truncate">{picked && teamLabel(state, picked)}</div></div>
           <button type="button" className="btn btn-pop btn-lg" disabled={!open} onClick={() => setConfirm(true)}>
             <i className="bi bi-heart-fill me-1" />โหวตให้คนนี้
           </button>
@@ -214,8 +205,8 @@ function Voting({ state, event, user, show }: { state: VoteState; event: VoteEve
         {picked && (
           <div className="text-center">
             <ContestantArt c={picked} className="c-art-md mx-auto" />
-            <div className="fw-bold fs-4 mt-2">{picked.title}</div>
-            <div>{picked.name} · {teamLabel(state, picked)}</div>
+            <div className="fw-bold fs-4 mt-2">{picked.name}</div>
+            <div>{teamLabel(state, picked)}</div>
             <div className="alert alert-warning border-2 border-dark mt-3 mb-0 fw-semibold"><i className="bi bi-exclamation-triangle-fill me-1" />ยืนยันแล้วแก้ไขไม่ได้</div>
           </div>
         )}
@@ -231,13 +222,13 @@ function Ticket({ state, c, weight, at, remain, runoff }: { state: VoteState; c:
         <div className="ticket card-pop p-4 text-center">
           <div className="pixel small mb-2">{runoff ? 'RUNOFF · รอบตัดสิน' : 'BALLOT · บัตรลงคะแนน'}</div>
           <ContestantArt c={c} className="c-art-md mx-auto" />
-          <div className="fw-bold fs-4 mt-2">{c.title}</div>
-          <div>{c.name} · {teamLabel(state, c)}</div>
+          <div className="fw-bold fs-4 mt-2">{c.name}</div>
+          <div>{teamLabel(state, c)}</div>
           <div className="display-6 fw-bold mt-2">+{weight}</div>
           <div className="small">{new Date(at).toLocaleTimeString('th-TH')}</div>
           <div className="stamp">ลงคะแนนแล้ว</div>
           <p className="fw-bold mt-4 mb-1">รับคะแนนแล้ว ขอบคุณที่ร่วมโหวต!</p>
-          <p className="small mb-0">{remain > 0 ? `ปิดโหวตในอีก ${fmtCountdown(remain)} — ไปลุ้นผลที่จอเวทีกัน` : 'รอลุ้นผลที่จอเวที'}</p>
+          <p className="small mb-0">{remain > 0 ? `ปิดโหวตในอีก ${fmtCountdown(remain)} — ไปลุ้นผลที่จอเวทีกัน` : 'รอ host ปิดโหวต แล้วไปลุ้นผลที่จอเวที'}</p>
         </div>
       </div>
     </div>
@@ -247,14 +238,14 @@ function Ticket({ state, c, weight, at, remain, runoff }: { state: VoteState; c:
 // ======================= ปิดแล้ว / ประกาศผล =======================
 function Closed({ event, user }: { event: VoteEvent; user: User }) {
   const rows = tally(event);
-  const done = event.status === 'revealed' && event.revealStep >= rows.length && rows.length > 0;
+  const done = event.status === 'revealed' && event.revealStep >= prizeCount(event) && rows.length > 0;
   const voted = myVote(event, user.id);
   if (done) {
     const w = rows[0].c;
     return (
       <Notice mascot="winner" title={`ผู้ชนะคือ… ${w.name}`} text="ขอเสียงปรบมือ!">
         <ContestantArt c={w} className="c-art-md mx-auto" />
-        <div className="fw-bold fs-4 mt-2">{w.title}</div>
+        <div className="fw-bold fs-5 mt-2">{w.team}</div>
       </Notice>
     );
   }
@@ -286,8 +277,8 @@ function ContestantGrid({ state, list, selected, onSelect, blocked }: {
           <>
             <ContestantArt c={c} />
             <div className="p-2">
-              <div className="fw-bold text-truncate">{c.title}</div>
-              <div className="small text-truncate">{c.name} · {teamLabel(state, c)}</div>
+              <div className="fw-bold text-truncate">{c.kind === 'team' ? '' : '👑 '}{c.name}</div>
+              <div className="small text-truncate">{c.kind === 'team' ? `ทีม ${memberList(state, c).length} คน · ` : ''}{teamLabel(state, c)}</div>
               {why && <div className="c-blocked"><i className="bi bi-slash-circle me-1" />{why}</div>}
             </div>
             {selected === c.id && <span className="c-check"><i className="bi bi-check-lg" /></span>}

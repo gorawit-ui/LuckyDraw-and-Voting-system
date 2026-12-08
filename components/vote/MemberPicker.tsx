@@ -28,7 +28,8 @@ export default function MemberPicker({ people, value, onChange, fixed, max = 30,
         <PersonPicker key={value.join(',')} id={id} roster={people} taken={new Set(value)} value={null}
           onChange={(p) => p && onChange([...value, p.id])} />
       )}
-      {depts.length > 0 && <div className="small fw-semibold mt-1"><i className="bi bi-diagram-3 me-1" />แผนก: {depts.join(' + ')}</div>}
+      {depts.length > 0 && <div className="small fw-semibold mt-1"><i className="bi bi-diagram-3 me-1" />
+        {max > 1 ? `ทีมนี้ ${chosen.length} คน · ${depts.length} แผนก: ${depts.join(', ')}` : `แผนก: ${depts.join(', ')}`}</div>}
     </div>
   );
 }

@@ -36,14 +36,14 @@ export default function GachaPlayer() {
   return (
     <main className="container py-3 py-md-4" style={{ maxWidth: 560 }}>
       <ConnBanner conn={conn} />
-      <h1 className="display-pop text-center mb-3" style={{ fontSize: 'clamp(1.8rem, 7vw, 2.8rem)' }}>🎁 จับฉลากของขวัญ</h1>
+      <h1 className="display-pop text-center mb-3" style={{ fontSize: 'clamp(1.8rem, 7vw, 2.8rem)' }}>🎁 จับของขวัญพนักงาน</h1>
 
-      {!me && room?.status !== 'drawn' && <CheckInFlow event={ev.state} removed={ev.removed} show={show} title="ลงทะเบียนเพื่อร่วมจับฉลาก" />}
+      {!me && room?.status !== 'drawn' && <CheckInFlow event={ev.state} removed={ev.removed} show={show} title="ลงทะเบียนเพื่อร่วมจับของขวัญพนักงาน" />}
 
       {me && (inRoom || (member && room?.status === 'locked')) && (
         <div className="card-pop p-3 p-md-4 text-center">
           <h2 className="h3 mb-1">{room!.status === 'open' ? 'อยู่ในห้องแล้ว รอลุ้นกัน!' : 'ล็อกรายชื่อแล้ว ใกล้สุ่มแล้ว!'}</h2>
-          <p className="fw-semibold mb-3">ร่วมจับฉลาก {room!.members.length} คน · เก็บการ์ดไว้ให้ดีนะ</p>
+          <p className="fw-semibold mb-3">ร่วมจับของขวัญ {room!.members.length} คน · เก็บการ์ดไว้ให้ดีนะ</p>
           <LuckyCard m={me} caption="บัตรของคุณ" />
           <div className="gacha-anim-sm"><CapsuleAnim phase="waiting" idle /></div>
           <p className="small mt-3 mb-0">รอบ {room!.id} · สุ่มครั้งเดียว ทุกเครื่องเปิดผลพร้อมกัน</p>
@@ -51,7 +51,7 @@ export default function GachaPlayer() {
       )}
 
       {lateForRound && !member && (
-        <Card mascot="sad" title="ไม่ทันรอบจับฉลาก" text="คุณลงทะเบียนเข้างานแล้ว (ยังโหวตและลุ้นวงล้อได้) แต่รอบจับฉลากล็อกรายชื่อไปแล้ว ติดต่อทีม GM ที่โต๊ะ">
+        <Card mascot="sad" title="ไม่ทันรอบจับของขวัญพนักงาน" text="คุณลงทะเบียนเข้างานแล้ว (ยังโหวตและลุ้นจับของขวัญบริษัทได้) แต่รอบนี้ล็อกรายชื่อไปแล้ว ติดต่อทีม GM ที่โต๊ะ">
           <Link href="/vote" className="btn btn-pop">ไป Fashion Vote</Link>
         </Card>
       )}

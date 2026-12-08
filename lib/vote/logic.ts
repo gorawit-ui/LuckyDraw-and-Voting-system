@@ -8,6 +8,13 @@
  */
 import type { Contestant, Runoff, User, Vote, VoteEvent, VoteState } from './types';
 
+/** รางวัล Fashion Walk มี 6 อันดับ — ประกาศ/ตัดสินคะแนนเท่ากันแค่ 6 อันดับแรก */
+export const PRIZES = 6;
+/** กดปิดโหวตแล้วนับถอยหลังกี่ ms ก่อนปิดจริง (โชว์บนทีวี/มือถือ/หลังบ้าน) */
+export const CLOSE_MS = 30_000;
+/** จำนวนอันดับที่จะประกาศ */
+export const prizeCount = (e: VoteEvent) => Math.min(PRIZES, approved(e).length);
+
 export const weightOf = (u: Pick<User, 'isManager'>): 10 | 1 => (u.isManager ? 10 : 1);
 
 export const approved = (e: VoteEvent) => e.contestants.filter((c) => c.status === 'approved');
@@ -42,6 +49,11 @@ export function deptsOf(s: Pick<VoteState, 'people'>, c: Contestant): string[] {
   const list = fromPeople.length ? fromPeople : c.team.split('+').map((x) => x.trim()).filter(Boolean);
   return list.filter((d, i) => list.findIndex((x) => sameDept(x, d)) === i);
 }
+/** สมาชิกพร้อมแผนก: "เบนซ์ (SCM), มิ้นท์ (Growth)" */
+export const memberList = (s: Pick<VoteState, 'people'>, c: Contestant) =>
+  (c.members ?? []).map((id) => s.people.find((p) => p.id === id)).filter((p): p is NonNullable<typeof p> => !!p);
+export const membersLabel = (s: Pick<VoteState, 'people'>, c: Contestant) =>
+  memberList(s, c).map((p) => (p.team ? `${p.nick || p.full} (${p.team})` : p.nick || p.full)).join(', ');
 export const teamLabel = (s: Pick<VoteState, 'people'>, c: Contestant) => deptsOf(s, c).join(' + ') || c.team;
 /** กรรมการโหวตทีมตัวเองไม่ได้ */
 export const ownTeamBlocked = (s: Pick<VoteState, 'people'>, u: Pick<User, 'isManager' | 'dept'>, c: Contestant) =>
@@ -97,10 +109,10 @@ export function tally(e: VoteEvent): Row[] {
   return rows;
 }
 
-/** กลุ่มที่คะแนนเท่ากันและยังไม่ได้ตัดสิน (เรียงจากอันดับดีสุด) — ใช้เสนอให้ host เปิดรอบตัดสิน */
+/** กลุ่มที่คะแนนเท่ากันและยังไม่ได้ตัดสิน (เรียงจากอันดับดีสุด) — เฉพาะที่กระทบ 6 อันดับที่มีรางวัล */
 export function tieGroups(e: VoteEvent): Row[][] {
   const rows = tally(e), out: Row[][] = [];
-  for (let i = 0; i < rows.length;) {
+  for (let i = 0; i < rows.length && i < PRIZES;) {
     let j = i + 1;
     while (j < rows.length && coreCmp(e, rows[i], rows[j]) === 0) j++;
     if (j - i > 1 && rows[i].points > 0) out.push(rows.slice(i, j));
@@ -140,8 +152,8 @@ export function buildCsv(s: VoteState, e: VoteEvent) {
   const log = [['รอบ', 'เวลา', 'ผู้โหวต', 'แผนกผู้โหวต', 'กรรมการ', 'โหวตให้', 'แผนกผู้ประกวด', 'แผนกเดียวกัน', 'น้ำหนัก'],
     ...e.votes.slice().sort((a, b) => a.at - b.at).map(row('หลัก')),
     ...(e.runoffs ?? []).flatMap((r, i) => r.votes.slice().sort((a, b) => a.at - b.at).map(row(`ตัดสิน ${i + 1}`)))];
-  const rank = [['อันดับ', 'ผู้ประกวด', 'ทีม', 'ชุด', 'คะแนน', 'จำนวนโหวต'],
-    ...tally(e).map((r) => [r.rank, r.c.name, teamLabel(s, r.c), r.c.title, r.points, r.votes])];
+  const rank = [['อันดับ', 'ผู้ประกวด', 'ประเภท', 'แผนก', 'สมาชิก', 'คะแนน', 'จำนวนโหวต'],
+    ...tally(e).map((r) => [r.rank, r.c.name, r.c.kind === 'team' ? 'ทีม' : 'เดี่ยว', teamLabel(s, r.c), membersLabel(s, r.c), r.points, r.votes])];
   return [`งาน: ${e.name}`, '', 'ตารางอันดับ', ...rank.map((r) => r.map(csvCell).join(',')), '', 'บันทึกการโหวต', ...log.map((r) => r.map(csvCell).join(','))].join('\n');
 }
 

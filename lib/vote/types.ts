@@ -19,10 +19,10 @@ export type User = {
 
 export type Contestant = {
   id: string;
-  name: string; // ชื่อที่ให้ประกาศ
+  name: string; // ชื่อที่ประกาศ = ชื่อเล่นจากรายชื่อ (ทีม = ชื่อเล่นสมาชิกต่อกัน) — ไม่ให้พิมพ์เอง
   team: string;
-  title: string; // ชื่อชุด / คอนเซปต์
-  photo: string | null; // data URL ย่อแล้ว (ด้านยาว 480px)
+  title: string; // เลิกใช้ (ตัดช่องชื่อชุดออกแล้ว) — คงไว้ให้ข้อมูลเก่าอ่านได้
+  photo: string | null; // เลิกใช้ (ตัดแนบรูปออกแล้ว)
   emoji: string; // ใช้แทนรูปถ้าไม่มี
   hue: number;
   status: 'pending' | 'approved';
@@ -30,6 +30,8 @@ export type Contestant = {
   kind?: 'solo' | 'team'; // ประกวดเดี่ยว / ทีม
   /** สมาชิก (รหัสในรายชื่อพนักงาน) — แผนกของผู้ประกวด = แผนกของสมาชิกทุกคน (ทีมข้ามแผนกได้หลายแผนก) */
   members?: string[];
+  /** walk = มาจากการติ๊ก "ลงประกวด Fashion Walk" ตอนลงทะเบียน (สร้าง/ลบตามการติ๊ก) */
+  src?: 'walk';
   createdAt: number;
 };
 
@@ -47,7 +49,8 @@ export type VoteEvent = {
   id: string;
   name: string;
   status: EventStatus;
-  durationMin: number;
+  durationMin: number; // เลิกใช้ — เปิดโหวตไม่จับเวลาแล้ว
+  /** null = เปิดโหวตอยู่ (ไม่จับเวลา) · มีค่า = host กดปิดโหวตแล้ว กำลังนับถอยหลัง 30 วินาที */
   endsAt: number | null;
   revealStep: number; // จำนวนอันดับที่เปิดแล้ว นับจากท้าย
   /** host ปิดรับสมัครแล้ว (จอทีวีเลิกโชว์ประกาศรับสมัคร · มือถือเลิกโชว์ฟอร์ม) — เปิดโหวตแล้วปิดอัตโนมัติ */

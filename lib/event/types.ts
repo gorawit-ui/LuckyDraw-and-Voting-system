@@ -17,6 +17,8 @@ export type Attendee = {
   committee: boolean; // กรรมการ (โหวต +10)
   lucky: number; // เลขบนการ์ดที่หยิบหน้าห้อง (ไม่ซ้ำในงาน)
   by: 'self' | 'host'; // host = ทีม GM ลงชื่อแทน (เช่น คนที่ส่งของขวัญมาแต่ไม่ได้มา)
+  /** ติ๊ก "ลงประกวด Fashion Walk" ตอนลงทะเบียน → Fashion Vote สร้างผู้ประกวดเดี่ยวให้อัตโนมัติ (อนุมัติทันที) */
+  walk?: boolean;
   at: number;
 };
 

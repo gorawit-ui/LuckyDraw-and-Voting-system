@@ -79,9 +79,10 @@ export const eventActions: Record<string, Action> = {
   clearRoster: hostOnly((s) => { s.roster = []; return ok('ล้างรายชื่อแล้ว — ผู้ลงทะเบียนจะพิมพ์ชื่อเอง'); }),
 
   // ----- ลงทะเบียน -----
-  checkIn(s, [personId, typed, lucky], ctx) {
+  checkIn(s, [personId, typed, lucky, walk], ctx) {
     const a = makeAttendee(s, personId, typed, lucky, 'self', ctx.now);
     if (typeof a === 'string') return fail(a);
+    if (walk === true) a.walk = true;
     s.attendees.push(a);
     return ok('ลงทะเบียนแล้ว!', { eventId: s.id, attendeeId: a.id });
   },
@@ -117,6 +118,13 @@ export const eventActions: Record<string, Action> = {
     }
     a.lucky = lucky as number;
     return ok(`แก้เป็น (${a.lucky}) ${displayName(a)} แล้ว`);
+  }),
+  /** host ติ๊ก/เอาติ๊ก "ลงประกวด Fashion Walk" ให้ (รับรหัสคนลงทะเบียน หรือรหัสในรายชื่อ) */
+  hostSetWalk: hostOnly((s, [id, on]) => {
+    const a = s.attendees.find((x) => x.id === id || (!!x.personId && x.personId === id));
+    if (!a) return fail('ไม่พบรายชื่อนี้ (ต้องลงทะเบียนเข้างานก่อน)');
+    a.walk = on === true;
+    return ok(on === true ? `👑 ${displayName(a)} ลงประกวด Fashion Walk แล้ว` : `ยกเลิกการประกวดของ ${displayName(a)} แล้ว`);
   }),
   /** ย้ายเครื่อง: host ออกรหัส 6 หลัก (QR) → เครื่องใหม่ใส่รหัส → เป็นคนเดิมทันที ไม่ต้องลงทะเบียนใหม่ */
   hostMoveCode: hostOnly((s, [id], ctx) => {

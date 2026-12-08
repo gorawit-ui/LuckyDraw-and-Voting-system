@@ -273,7 +273,6 @@ body:has(.stage-root) .navbar-pop { display: none; }
 .stage-big { font-family: var(--font-display); font-weight: 900; font-size: clamp(3rem, 10vw, 8rem); color: $mustard; line-height: 1;
   -webkit-text-stroke: 3px $ink; paint-order: stroke fill; text-shadow: 6px 7px 0 $ink; }
 .stage-sub { font-size: clamp(1.1rem, 2.4vw, 1.9rem); font-weight: 700; }
-.stage-url { font-family: var(--font-pixel), monospace; color: $mustard; font-size: clamp(.9rem, 2vw, 1.5rem); }
 .stage-thumbs { display: flex; flex-wrap: wrap; justify-content: center; gap: 1rem; margin-top: 2vh;
   figure { width: clamp(80px, 9vw, 130px); margin: 0; .c-art { border: 3px solid $ink; border-radius: .8rem; } figcaption { font-weight: 700; margin-top: .3rem; } } }
 .stage-thumbs.is-lineup { gap: 1.4rem; figure { width: clamp(120px, 14vw, 220px); figcaption { font-size: clamp(1rem, 1.6vw, 1.5rem); line-height: 1.2;
@@ -286,29 +285,43 @@ body:has(.stage-root) .navbar-pop { display: none; }
   div { height: 100%; background: $jalapeno; transition: width .5s ease; } }
 .stage-timer { font-family: var(--font-pixel), monospace; font-size: clamp(2rem, 6vw, 4.5rem); color: $cream; margin: 1vh 0;
   &.is-hurry { color: $mustard; animation: blink 1s steps(1) infinite; } }
-.stage-ranks { list-style: none; padding: 0; margin: 0 auto; max-width: 900px; display: grid; gap: .8rem;
-  &.two-col { max-width: 1300px; grid-template-columns: 1fr 1fr; } }
+.stage-ranks { list-style: none; padding: 0; margin: 0 auto; max-width: 1000px; display: grid; gap: clamp(.5rem, 1.2vh, .9rem);
+  // ประกาศครบ: ผู้ชนะอยู่ด้านบน อันดับ 2–6 เป็น 2 คอลัมน์
+  &.is-final { max-width: 1300px; grid-template-columns: 1fr 1fr; .stage-rank .flip { height: clamp(58px, 8vh, 76px); } }
+  @media (max-width: 700px) { &.is-final { grid-template-columns: 1fr; } } }
 .stage-rank { display: flex; align-items: center; gap: .8rem; perspective: 900px;
-  .no { width: 3rem; text-align: center; font-family: var(--font-display); font-weight: 900; font-size: 2rem; color: $mustard; }
-  .flip { position: relative; flex: 1; height: 64px; transform-style: preserve-3d; transition: transform .7s cubic-bezier(.3, 1.4, .5, 1); }
-  .face { position: absolute; inset: 0; display: flex; align-items: center; gap: .8rem; padding: 0 1rem; border: 3px solid $ink; border-radius: .9rem;
+  .no { flex: 0 0 auto; width: clamp(2.6rem, 4vw, 3.6rem); aspect-ratio: 1; display: grid; place-items: center; border: 3px solid $ink; border-radius: 50%;
+    background: $cream; color: $ink; box-shadow: 3px 3px 0 $ink; font-family: var(--font-display); font-weight: 900; font-size: clamp(1.3rem, 2.2vw, 1.9rem); }
+  .flip { position: relative; flex: 1; min-width: 0; height: clamp(56px, 7.5vh, 72px); transform-style: preserve-3d; transition: transform .7s cubic-bezier(.3, 1.4, .5, 1); }
+  .face { position: absolute; inset: 0; display: flex; align-items: center; gap: .9rem; padding: 0 1.1rem; border: 3px solid $ink; border-radius: .9rem;
     backface-visibility: hidden; box-shadow: 4px 4px 0 $ink; }
-  .back { justify-content: center; background: rgba($cream, .15); color: $mustard; font-family: var(--font-display); font-weight: 900; font-size: 2rem; }
-  .front { transform: rotateX(180deg); background: $cream; color: $ink; }
-  .nm { flex: 1; font-weight: 800; font-size: clamp(1.1rem, 2vw, 1.6rem); small { font-weight: 600; opacity: .7; } }
-  .pts { font-family: var(--font-display); font-weight: 900; font-size: 1.8rem; }
+  .back { justify-content: center; background: rgba($cream, .12); color: rgba($mustard, .8); font-weight: 800; font-size: clamp(1rem, 1.8vw, 1.5rem); letter-spacing: .05em; }
+  .front { transform: rotateX(180deg); background: $cream; color: $ink; .c-art-xs { width: auto; height: 80%; aspect-ratio: 4 / 5; flex: 0 0 auto; } }
+  .nm { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.15;
+    b, small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    b { font-weight: 800; font-size: clamp(1.15rem, 2.1vw, 1.8rem); }
+    small { font-weight: 600; opacity: .7; font-size: clamp(.8rem, 1.1vw, 1rem); } }
+  .pts { flex: 0 0 auto; text-align: right; font-family: var(--font-display); font-weight: 900; font-size: clamp(1.4rem, 2.4vw, 2rem); line-height: 1;
+    small { display: block; font-family: inherit; font-weight: 700; font-size: .45em; opacity: .7; } }
   &.is-shown .flip { transform: rotateX(180deg); }
-  &.is-first .front { background: $mustard; }
+  // 3 อันดับแรกใหญ่กว่า + สีเหรียญ
+  &.is-top .flip { height: clamp(66px, 9.5vh, 92px); }
+  &.is-top .nm b { font-size: clamp(1.3rem, 2.6vw, 2.2rem); }
+  &.is-r1 .no, &.is-r1 .front { background: $mustard; }
+  &.is-r2 .no { background: $silver; }
+  &.is-r3 .no { background: $bronze; }
 }
+.stage-closing { margin-top: 2vh; .stage-timer { font-size: clamp(3rem, 10vw, 7rem); margin: .5vh 0; } }
 .stage-winner { display: flex; align-items: center; justify-content: center; gap: clamp(1rem, 3vw, 3rem); margin-bottom: 3vh; flex-wrap: wrap; text-align: left;
   animation: pop-in .6s cubic-bezier(.3, 1.6, .5, 1); }
-.stage-winner-mascot { width: clamp(120px, 14vw, 220px); height: auto; }
-.stage-winner-art { width: clamp(140px, 16vw, 240px); border: 4px solid $ink; border-radius: 1rem; box-shadow: 8px 8px 0 $ink; }
-.stage-winner-name { font-family: var(--font-display); font-weight: 900; font-size: clamp(2.5rem, 7vw, 5.5rem); color: $mustard; line-height: 1;
-  -webkit-text-stroke: 3px $ink; paint-order: stroke fill; text-shadow: 6px 7px 0 $ink; }
+.stage-winner-text { min-width: 0; max-width: min(100%, 760px); }
+.stage-winner-mascot { width: clamp(110px, 12vw, 200px); height: auto; }
+.stage-winner-art { width: clamp(130px, 14vw, 220px); border: 4px solid $ink; border-radius: 1rem; box-shadow: 8px 8px 0 $ink; }
+.stage-winner-name { font-family: var(--font-display); font-weight: 900; font-size: clamp(2.4rem, 6vw, 5rem); color: $mustard; line-height: 1.05;
+  -webkit-text-stroke: 3px $ink; paint-order: stroke fill; text-shadow: 6px 7px 0 $ink; overflow-wrap: anywhere; }
+.stage-winner-team { font-weight: 800; font-size: clamp(1.1rem, 2.2vw, 1.8rem); margin: .4rem 0 .2rem; }
 .stage-controls { position: fixed; right: 1rem; bottom: 1rem; display: flex; gap: .5rem; opacity: .35; transition: opacity .2s;
   &:hover, &:focus-within { opacity: 1; } }
-@media (max-width: 700px) { .stage-ranks.two-col { grid-template-columns: 1fr; } }
 .hero-logo-flame { position: absolute; top: -.35em; right: -.45em; width: .7em; height: auto; filter: drop-shadow(2px 3px 0 rgba($ink, .45)); animation: floaty 2.6s ease-in-out infinite; }
 
 // =============================================================
@@ -423,6 +436,11 @@ body:has(.stage-root) .navbar-pop { display: none; }
 .win-banner { text-align: center; animation: pop-in .5s cubic-bezier(.3, 1.6, .5, 1);
   .who { font-family: var(--font-display); font-weight: 900; font-size: clamp(1.6rem, 4.5vw, 3rem); line-height: 1.1; }
   .gift { font-family: var(--font-display); font-weight: 900; font-size: clamp(1.4rem, 4vw, 2.6rem); color: $jalapeno; -webkit-text-stroke: 1.5px $ink; paint-order: stroke fill; text-shadow: 2px 3px 0 $ink; } }
+.stage-given { background: rgba($ink, .6); color: $cream; border: 3px solid $ink; border-radius: 1rem; padding: .7rem 1rem; text-align: left;
+  .stage-given-head { font-weight: 800; color: $mustard; font-size: clamp(1rem, 1.6vw, 1.4rem); small { color: $cream; opacity: .7; font-weight: 600; } }
+  ol { margin: .3rem 0 0; padding-left: 2.2em; font-size: clamp(.85rem, 1.25vw, 1.2rem); line-height: 1.35;
+    &.is-2col { columns: 2; column-gap: 2.4em; } }
+  li { break-inside: avoid; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; b { color: $mustard; } span { opacity: .9; } } }
 .stage-wheel { width: min(100%, 72vh); margin: 0 auto; .wheel-wrap { max-width: none; } }
 .stage-win { background: $cream; color: $ink; border: 4px solid $ink; border-radius: 1.4rem; box-shadow: 8px 8px 0 $ink; padding: 1.2rem 1.4rem; text-align: center;
   .who { font-family: var(--font-display); font-weight: 900; font-size: clamp(2rem, 4.5vw, 4rem); line-height: 1.05; }
@@ -470,3 +488,11 @@ body:has(.stage-root) .navbar-pop { display: none; }
     &::before { content: counter(s); flex: none; display: grid; place-items: center; width: 1.7em; height: 1.7em; border-radius: 50%;
       background: $mustard; color: $ink; border: 3px solid $ink; font-family: var(--font-display), sans-serif; font-weight: 900; } } }
 .checkin-recent span:first-child { background: $mustard; animation: pop-in .5s cubic-bezier(.3, 1.6, .5, 1); }
+
+// ลงประกวด Fashion Walk (ติ๊กตอนลงทะเบียน)
+.walk-tick { display: flex; align-items: center; gap: .7rem; padding: .7rem .9rem; border: 3px dashed $ink; border-radius: 1rem; background: #fff; cursor: pointer; line-height: 1.3;
+  .form-check-input { flex: 0 0 auto; width: 1.6rem; height: 1.6rem; margin: 0; border: 3px solid $ink; }
+  .walk-crown { font-size: 1.8rem; line-height: 1; filter: grayscale(1); opacity: .5; transition: filter .2s, opacity .2s, transform .2s; }
+  &.is-on { border-style: solid; background: $mustard; box-shadow: $pop-shadow-sm; .walk-crown { filter: none; opacity: 1; transform: rotate(-12deg) scale(1.15); } } }
+.walk-badge { display: inline-block; margin-top: .25rem; padding: .1rem .6rem; background: $mustard; border: 2px solid $ink; border-radius: 999px; font-weight: 800; font-size: .85rem; }
+.not-arrived { background: #fff; }

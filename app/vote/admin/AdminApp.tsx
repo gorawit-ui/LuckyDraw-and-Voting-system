@@ -7,11 +7,12 @@ import Modal from '@/components/vote/Modal';
 import HostGate from '@/components/event/HostGate';
 import Toast from '@/components/vote/Toast';
 import { useNow, useToast } from '@/lib/vote/hooks';
-import { resizeToDataUrl } from '@/lib/vote/image';
-import { approved, buildCsv, currentRunoff, fmtCountdown, isOpen, pending, runoffCounts, stats, tally, teamLabel, tieGroups } from '@/lib/vote/logic';
+import { approved, buildCsv, currentRunoff, fmtCountdown, isOpen, memberList, pending, prizeCount, PRIZES, runoffCounts, stats, tally, teamLabel, tieGroups } from '@/lib/vote/logic';
+import NotArrived from '@/components/event/NotArrived';
+import { eventApi } from '@/lib/event/store';
 import MemberPicker from '@/components/vote/MemberPicker';
 import { useVote, voteApi, type Result } from '@/lib/vote/mock-store';
-import { STATUS_LABEL, type EventStatus, type VoteEvent, type VoteState } from '@/lib/vote/types';
+import { STATUS_LABEL, type Contestant, type EventStatus, type VoteEvent, type VoteState } from '@/lib/vote/types';
 
 type Tab = 'overview' | 'contestants' | 'users' | 'events';
 const TABS: [Tab, string, string][] = [
@@ -58,6 +59,7 @@ function Inner() {
           </li>
         ))}
       </ul>
+      <NotArrived className="mb-3" />
       {tab === 'overview' && <Overview state={state} event={event} now={now} run={run} show={show} />}
       {tab === 'contestants' && <Contestants state={state} event={event} run={run} show={show} />}
       {tab === 'users' && <Users state={state} />}
@@ -75,10 +77,8 @@ function Overview({ state, event: e, now, run, show }: { state: VoteState; event
   const st = stats(state, e);
   const rows = tally(e);
   const top = rows[0]?.points || 1;
-  const [dur, setDur] = useState(String(e.durationMin));
-  const [ask, setAsk] = useState<null | 'close' | 'reset'>(null);
+  const [ask, setAsk] = useState<null | 'reset'>(null);
   const [csv, setCsv] = useState(false);
-  useEffect(() => setDur(String(e.durationMin)), [e.durationMin]);
   const open = isOpen(e, now);
   const nameOf = (id: string) => state.users.find((u) => u.id === id)?.name ?? id;
   const csvText = useMemo(() => (csv ? buildCsv(state, e) : ''), [csv, state, e]);
@@ -95,16 +95,11 @@ function Overview({ state, event: e, now, run, show }: { state: VoteState; event
           <div className="d-flex flex-wrap align-items-end gap-2 mt-3">
             {e.status === 'registration' && (
               <>
-                <div>
-                  <label className="form-label fw-bold small mb-1" htmlFor="dur">เวลาโหวต (นาที)</label>
-                  <input id="dur" type="number" min={1} max={120} className="form-control" style={{ width: 110 }} value={dur}
-                    onChange={(x) => setDur(x.target.value)} onBlur={() => run(voteApi.setDuration(Number(dur)))} />
-                </div>
                 <button type="button" className="btn btn-pop btn-pop-green btn-lg" disabled={!approved(e).length}
-                  onClick={() => run(voteApi.openVoting(Number(dur)))}>
+                  onClick={() => run(voteApi.openVoting())}>
                   <i className="bi bi-play-fill me-1" />เปิดโหวต
                 </button>
-                {!approved(e).length && <span className="small fw-semibold">ต้องอนุมัติผู้ประกวดอย่างน้อย 1 คนก่อน</span>}
+                {!approved(e).length && <span className="small fw-semibold">ต้องมีผู้ประกวดอย่างน้อย 1 คนก่อน</span>}
                 <button type="button" className="btn btn-pop btn-pop-cream" onClick={() => run(voteApi.setRegistration(!!e.regClosed))}>
                   <i className={`bi ${e.regClosed ? 'bi-door-open' : 'bi-door-closed'} me-1`} />{e.regClosed ? 'เปิดรับสมัครอีกครั้ง' : 'ปิดรับสมัคร (ทีวีโชว์ผู้ประกวด)'}
                 </button>
@@ -113,16 +108,26 @@ function Overview({ state, event: e, now, run, show }: { state: VoteState; event
             {(e.status === 'voting' || e.status === 'runoff') && (
               <>
                 {e.status === 'runoff' && <span className="chip-pop"><i className="bi bi-lightning-charge-fill" />รอบตัดสิน · คนละ 1 คะแนน</span>}
-                <div className="countdown me-2">{open ? fmtCountdown((e.endsAt ?? now) - now) : '0:00'}</div>
-                <button type="button" className="btn btn-pop" onClick={() => run(voteApi.addMinute())}><i className="bi bi-plus-lg me-1" />1 นาที</button>
-                <button type="button" className="btn btn-pop btn-pop-red" onClick={() => setAsk('close')}><i className="bi bi-stop-fill me-1" />ปิดโหวตตอนนี้</button>
+                {e.endsAt
+                  ? <>
+                      <div className="countdown is-hurry me-1" aria-live="polite">{open ? fmtCountdown(e.endsAt - now) : '0:00'}</div>
+                      <span className="fw-bold me-2">กำลังนับถอยหลังปิดโหวต (ทีวี/มือถือเห็นด้วย)</span>
+                      <button type="button" className="btn btn-pop btn-pop-cream" onClick={() => run(voteApi.cancelClose())}><i className="bi bi-x-lg me-1" />ยกเลิก โหวตต่อ</button>
+                      <button type="button" className="btn btn-pop btn-pop-red" onClick={() => run(voteApi.closeVoting(true))}><i className="bi bi-stop-fill me-1" />ปิดทันที</button>
+                    </>
+                  : <>
+                      <span className="chip-pop"><i className="bi bi-broadcast" />เปิดโหวตอยู่ (ไม่จับเวลา)</span>
+                      <button type="button" className="btn btn-pop btn-pop-red btn-lg" onClick={() => run(voteApi.closeVoting())}>
+                        <i className="bi bi-stopwatch me-1" />ปิดโหวต (นับถอยหลัง 30 วิ)
+                      </button>
+                    </>}
                 <button type="button" className="btn btn-pop btn-pop-cream" onClick={() => run(voteApi.simulate())} title="ใช้ทดสอบเท่านั้น">
                   <i className="bi bi-robot me-1" />จำลองโหวต (demo)
                 </button>
               </>
             )}
             {e.status === 'closed' && e.revealStep === 0 && !e.runoffs?.length && (
-              <button type="button" className="btn btn-pop btn-pop-cream" onClick={() => run(voteApi.reopen())}><i className="bi bi-arrow-repeat me-1" />เปิดโหวตต่อ +2 นาที</button>
+              <button type="button" className="btn btn-pop btn-pop-cream" onClick={() => run(voteApi.reopen())}><i className="bi bi-arrow-repeat me-1" />เปิดโหวตต่อ</button>
             )}
             <div className="ms-auto d-flex gap-2">
               <button type="button" className="btn btn-pop btn-pop-cream" onClick={() => setCsv(true)}><i className="bi bi-filetype-csv me-1" />CSV</button>
@@ -151,7 +156,7 @@ function Overview({ state, event: e, now, run, show }: { state: VoteState; event
           <div className="card-pop p-3 d-flex align-items-center gap-3 winner-box">
             <ContestantArt c={rows[0].c} className="c-art-xs" />
             <div><div className="small fw-bold">🏆 ผู้ชนะ (host เห็นก่อน — จอเวทียังไม่โชว์จนกว่าจะเปิดผล)</div>
-              <div className="fs-4 fw-bold">{rows[0].c.name} · {rows[0].c.title} <small className="fw-semibold">({teamLabel(state, rows[0].c)})</small></div><div>{rows[0].points} คะแนน · {rows[0].votes} โหวต</div></div>
+              <div className="fs-4 fw-bold">{rows[0].c.name} <small className="fw-semibold">({teamLabel(state, rows[0].c)})</small></div><div>{rows[0].points} คะแนน · {rows[0].votes} โหวต</div></div>
           </div>
         </div>
       )}
@@ -164,7 +169,7 @@ function Overview({ state, event: e, now, run, show }: { state: VoteState; event
               <span className="rank-no">{r.rank}</span>
               <ContestantArt c={r.c} className="c-art-xs" />
               <div className="flex-grow-1 min-w-0">
-                <div className="d-flex justify-content-between"><span className="fw-bold text-truncate">{r.c.name} · {r.c.title}</span><span className="fw-bold ms-2 text-nowrap">{r.points} คะแนน</span></div>
+                <div className="d-flex justify-content-between"><span className="fw-bold text-truncate">{r.rank <= PRIZES ? '🏅 ' : ''}{r.c.name} <small className="fw-semibold">· {teamLabel(state, r.c)}</small></span><span className="fw-bold ms-2 text-nowrap">{r.points} คะแนน</span></div>
                 <div className="progress border border-dark" style={{ height: 12 }} role="progressbar" aria-valuenow={r.points} aria-valuemin={0} aria-valuemax={top}>
                   <div className="progress-bar bg-warning" style={{ width: `${(r.points / top) * 100}%` }} />
                 </div>
@@ -196,11 +201,6 @@ function Overview({ state, event: e, now, run, show }: { state: VoteState; event
         </div>
       </div>
 
-      <Modal open={ask === 'close'} onClose={() => setAsk(null)} title="ปิดโหวตตอนนี้?"
-        footer={<><button type="button" className="btn btn-pop btn-pop-cream" onClick={() => setAsk(null)}>ยกเลิก</button>
-          <button type="button" className="btn btn-pop btn-pop-red" onClick={() => { setAsk(null); run(voteApi.closeVoting()); }}>ปิดโหวต</button></>}>
-        คนที่ยังไม่โหวตจะลงคะแนนไม่ได้อีก (เปิดต่อได้ +2 นาทีถ้าจำเป็น)
-      </Modal>
       <Modal open={ask === 'reset'} onClose={() => setAsk(null)} title="รีเซ็ตงานนี้"
         footer={<button type="button" className="btn btn-pop btn-pop-cream" onClick={() => setAsk(null)}>ยกเลิก</button>}>
         <div className="d-grid gap-2">
@@ -232,8 +232,7 @@ function Overview({ state, event: e, now, run, show }: { state: VoteState; event
 function Reveal({ state, event: e, run }: { state: VoteState; event: VoteEvent; run: (r: Result | Promise<Result>) => Promise<Result> }) {
   const rows = tally(e);
   const ties = e.revealStep === 0 ? tieGroups(e) : [];
-  const [min, setMin] = useState('2');
-  const n = rows.length, step = e.revealStep, all = step >= n && n > 0;
+  const n = prizeCount(e), step = e.revealStep, all = step >= n && n > 0;
   // รีโมตพรีเซนต์ / คีย์บอร์ด: Space · → · PageDown = เปิดอันดับถัดไป · ← = ย้อน
   useEffect(() => {
     const k = (ev: KeyboardEvent) => {
@@ -250,17 +249,12 @@ function Reveal({ state, event: e, run }: { state: VoteState; event: VoteEvent; 
       {ties.length > 0 && (
         <div className="card-pop p-3 p-md-4 mb-3 tie-box">
           <h2 className="h5"><i className="bi bi-exclamation-diamond-fill me-2" />คะแนนเท่ากัน — เปิดโหวตรอบตัดสินก่อนประกาศผล</h2>
-          <p className="small mb-2">โหวตใหม่เฉพาะคนที่คะแนนเท่ากัน ทุกคน (รวมกรรมการ) คนละ 1 คะแนน · ผลรอบตัดสินใช้เรียงอันดับในกลุ่มนี้</p>
-          <div className="d-flex align-items-center gap-2 mb-2">
-            <label htmlFor="ro-min" className="fw-semibold small">เวลาโหวตรอบตัดสิน</label>
-            <input id="ro-min" type="number" min={1} max={30} className="form-control form-control-sm" style={{ width: 80 }} value={min} onChange={(x) => setMin(x.target.value)} />
-            <span className="small fw-semibold">นาที</span>
-          </div>
+          <p className="small mb-2">เฉพาะที่กระทบ {PRIZES} อันดับที่มีรางวัล · โหวตใหม่เฉพาะคนที่คะแนนเท่ากัน ทุกคน (รวมกรรมการ) คนละ 1 คะแนน · เปิดแล้วไม่จับเวลา กด &quot;ปิดโหวต&quot; เพื่อนับถอยหลัง 30 วิ</p>
           {ties.map((g) => (
             <div key={g.map((r) => r.c.id).join()} className="d-flex flex-wrap align-items-center gap-2 py-2 border-top border-2">
               <span className="chip-pop">อันดับ {rankOf(g[0])}–{rankOf(g[g.length - 1])} · {g[0].points} คะแนนเท่ากัน</span>
               <span className="fw-bold me-auto">{g.map((r) => r.c.name).join(' · ')}</span>
-              <button type="button" className="btn btn-pop btn-pop-red" onClick={() => run(voteApi.startRunoff(g.map((r) => r.c.id), Number(min)))}>
+              <button type="button" className="btn btn-pop btn-pop-red" onClick={() => run(voteApi.startRunoff(g.map((r) => r.c.id)))}>
                 <i className="bi bi-lightning-charge-fill me-1" />เปิดโหวตรอบตัดสิน
               </button>
             </div>
@@ -281,7 +275,7 @@ function Reveal({ state, event: e, run }: { state: VoteState; event: VoteEvent; 
             : <span className="fw-bold align-self-center flex-grow-1 text-center">🏆 ประกาศครบแล้ว</span>}
           {step > 0 && <button type="button" className="btn btn-pop btn-pop-cream btn-lg" onClick={() => run(voteApi.resetReveal())}><i className="bi bi-arrow-counterclockwise me-1" />เริ่มประกาศใหม่</button>}
         </div>
-        <p className="small mt-2 mb-0">เปิดจากอันดับท้ายขึ้นไปทีละอันดับ · รีโมตพรีเซนต์ / Space / → = เปิดอันดับถัดไป · ← = ย้อน{ties.length > 0 && ' · ยังมีคะแนนเท่ากัน ถ้าประกาศเลย ระบบเรียงตามจำนวนโหวตแล้วตามชื่อ'}</p>
+        <p className="small mt-2 mb-0">ประกาศ {n} อันดับ (รางวัล {PRIZES} รางวัล) เปิดจากอันดับ {n} ขึ้นไปทีละอันดับ · รีโมตพรีเซนต์ / Space / → = เปิดอันดับถัดไป · ← = ย้อน{ties.length > 0 && ' · ยังมีคะแนนเท่ากัน ถ้าประกาศเลย ระบบเรียงตามจำนวนโหวตแล้วตามชื่อ'}</p>
       </div>
     </div>
   );
@@ -298,7 +292,7 @@ function RunoffLive({ state, event: e }: { state: VoteState; event: VoteEvent })
         {e.contestants.filter((c) => r.ids.includes(c.id)).map((c) => (
           <div key={c.id} className="d-flex align-items-center gap-2 py-1">
             <ContestantArt c={c} className="c-art-xs" />
-            <span className="fw-bold me-auto">{c.name} · {c.title} <small className="fw-semibold">({teamLabel(state, c)})</small></span>
+            <span className="fw-bold me-auto">{c.name} <small className="fw-semibold">({teamLabel(state, c)})</small></span>
             <span className="fw-bold">{counts[c.id]} คะแนน</span>
           </div>
         ))}
@@ -310,47 +304,57 @@ function RunoffLive({ state, event: e }: { state: VoteState; event: VoteEvent })
 // =============================== ผู้ประกวด ===============================
 function Contestants({ state, event: e, run, show }: { state: VoteState; event: VoteEvent; run: (r: Result | Promise<Result>) => Promise<Result>; show: (m: string) => void }) {
   const locked = e.status !== 'registration';
-  const blank = { name: '', team: '', title: '', members: [] as string[], kind: 'solo' as 'solo' | 'team', photo: null as string | null };
-  const [f, setF] = useState(blank);
-  const depts = useMemo(() => [...new Set(state.people.map((u) => u.team).filter(Boolean))].sort(), [state.people]);
+  const [kind, setKind] = useState<'solo' | 'team'>('solo');
+  const [members, setMembers] = useState<string[]>([]);
   const add = (x: React.FormEvent) => {
     x.preventDefault();
-    if (f.kind === 'team' && f.members.length < 2) { show('ทีมต้องมีสมาชิกอย่างน้อย 2 คน (ใช้คิดแผนก — กรรมการแผนกเดียวกันโหวตไม่ได้)'); return; }
-    void run(voteApi.addContestant({ name: f.name, team: f.team, title: f.title, photo: f.photo, slackId: null, kind: f.kind, members: f.members }))
-      .then((r) => r.ok && setF(blank));
+    if (kind === 'team' && members.length < 2) { show('ทีมต้องมีสมาชิกอย่างน้อย 2 คน (ใช้คิดแผนก — กรรมการแผนกเดียวกันโหวตไม่ได้)'); return; }
+    void run(voteApi.addContestant({ kind, members })).then((r) => r.ok && setMembers([]));
   };
   const taken = new Set(e.contestants.flatMap((c) => (c.kind === 'team' ? [] : c.members ?? [])));
-  const setMembers = (ids: string[]) => setF((p) => {
-    const first = state.people.find((x) => x.id === ids[0]);
-    return { ...p, members: ids, name: p.kind === 'solo' && first && !p.name ? first.nick || first.full : p.name };
-  });
+  const remove = (c: Contestant) => run(c.src === 'walk' && c.slackId ? eventApi.hostSetWalk(c.slackId, false) : voteApi.removeContestant(c.id));
+  const list = approved(e);
   return (
     <div className="row g-3">
       {locked && <div className="col-12"><div className="alert alert-warning border-2 border-dark mb-0"><i className="bi bi-lock-fill me-1" />รายชื่อล็อกแล้วหลังเปิดโหวต</div></div>}
       <div className="col-lg-7">
-        <div className="card-pop p-3 p-md-4 mb-3">
-          <h2 className="h5"><i className="bi bi-hourglass-split me-2" />รออนุมัติ ({pending(e).length})</h2>
-          {pending(e).map((c) => (
-            <div key={c.id} className="d-flex align-items-center gap-2 py-2 border-bottom border-2">
-              <ContestantArt c={c} className="c-art-xs" />
-              <div className="me-auto"><div className="fw-bold">{c.title}</div><div className="small">{c.name} · {teamLabel(state, c)}{c.kind === 'team' && ` · ทีม ${c.members?.length ?? 0} คน`}</div></div>
-              <button type="button" className="btn btn-sm btn-pop btn-pop-green" disabled={locked} onClick={() => run(voteApi.approve(c.id))}>อนุมัติ</button>
-              <button type="button" className="btn btn-sm btn-pop btn-pop-cream" disabled={locked} onClick={() => run(voteApi.removeContestant(c.id))}>ปฏิเสธ</button>
-            </div>
-          ))}
-          {!pending(e).length && <p className="mb-0 opacity-75">ไม่มีใบสมัครค้าง</p>}
-        </div>
+        {pending(e).length > 0 && (
+          <div className="card-pop p-3 p-md-4 mb-3">
+            <h2 className="h5"><i className="bi bi-hourglass-split me-2" />รออนุมัติ ({pending(e).length})</h2>
+            {pending(e).map((c) => (
+              <div key={c.id} className="d-flex align-items-center gap-2 py-2 border-bottom border-2">
+                <ContestantArt c={c} className="c-art-xs" />
+                <div className="me-auto"><div className="fw-bold">{c.name}</div><div className="small">{teamLabel(state, c)}</div></div>
+                <button type="button" className="btn btn-sm btn-pop btn-pop-green" disabled={locked} onClick={() => run(voteApi.approve(c.id))}>อนุมัติ</button>
+                <button type="button" className="btn btn-sm btn-pop btn-pop-cream" disabled={locked} onClick={() => run(voteApi.removeContestant(c.id))}>ปฏิเสธ</button>
+              </div>
+            ))}
+          </div>
+        )}
         <div className="card-pop p-3 p-md-4">
-          <h2 className="h5"><i className="bi bi-people-fill me-2" />รายชื่อผู้ประกวด ({approved(e).length})</h2>
-          {approved(e).map((c) => (
-            <div key={c.id} className="d-flex align-items-center gap-2 py-2 border-bottom border-2">
-              <ContestantArt c={c} className="c-art-xs" />
-              <div className="me-auto"><div className="fw-bold">{c.title}</div>
-                <div className="small">{c.name} · {teamLabel(state, c)} {c.kind === 'team' ? <span className="badge text-bg-light border border-dark">ทีม {c.members?.length ?? 0} คน</span> : c.slackId ? <span className="badge text-bg-light border border-dark">เดี่ยว · โหวตไม่ได้</span> : <span className="badge text-bg-light border border-dark">เดี่ยว</span>}</div>
-                {c.kind === 'team' && !!c.members?.length && <div className="small opacity-75">สมาชิก: {c.members.map((id) => { const p = state.people.find((x) => x.id === id); return p ? p.nick || p.full : id; }).join(', ')}</div>}</div>
-              <button type="button" className="btn btn-sm btn-pop btn-pop-cream" disabled={locked} onClick={() => run(voteApi.removeContestant(c.id))} aria-label={`ลบ ${c.name}`}><i className="bi bi-trash3" /></button>
-            </div>
-          ))}
+          <h2 className="h5"><span className="me-2" aria-hidden>👑</span>ผู้ประกวด Fashion Walk ({list.length})</h2>
+          <p className="small mb-2">ติ๊ก &quot;ลงประกวด&quot; ตอนลงทะเบียน = ขึ้นรายชื่อทันที (อนุมัติอัตโนมัติ) · สมัครจากหน้าโหวต / host เพิ่มเอง ก็ขึ้นทันที</p>
+          {list.map((c) => {
+            const ms = memberList(state, c);
+            const depts = [...new Set(ms.map((p) => p.team).filter(Boolean))];
+            return (
+              <div key={c.id} className="d-flex align-items-start gap-2 py-2 border-bottom border-2">
+                <ContestantArt c={c} className="c-art-xs" />
+                <div className="me-auto min-w-0">
+                  <div className="fw-bold">{c.kind === 'team' ? '👯 ' : '👑 '}{c.name}</div>
+                  {c.kind === 'team'
+                    ? <>
+                        <div className="small fw-semibold">ทีมนี้ {ms.length} คน{depts.length ? `: ${depts.join(', ')}` : ''}</div>
+                        <div className="small">{ms.map((p) => `${p.nick || p.full}${p.team ? ` (${p.team})` : ''}`).join(' · ')}</div>
+                      </>
+                    : <div className="small">{teamLabel(state, c) || '—'} · เดี่ยว{c.slackId ? ' · โหวตไม่ได้' : ''}</div>}
+                  {c.src === 'walk' && <span className="badge text-bg-light border border-dark">ติ๊กตอนลงทะเบียน</span>}
+                </div>
+                <button type="button" className="btn btn-sm btn-pop btn-pop-cream" disabled={locked} onClick={() => void remove(c)} aria-label={`ลบ ${c.name}`}><i className="bi bi-trash3" /></button>
+              </div>
+            );
+          })}
+          {!list.length && <p className="mb-0 opacity-75">ยังไม่มีผู้ประกวด</p>}
         </div>
       </div>
       <div className="col-lg-5">
@@ -359,25 +363,16 @@ function Contestants({ state, event: e, run, show }: { state: VoteState; event: 
           <fieldset disabled={locked}>
             <div className="btn-group w-100 mb-2" role="group" aria-label="ประเภท">
               {(['solo', 'team'] as const).map((k) => (
-                <button key={k} type="button" className={`btn btn-sm btn-pop ${f.kind === k ? '' : 'btn-pop-cream'}`} aria-pressed={f.kind === k}
-                  onClick={() => setF({ ...f, kind: k, members: k === 'solo' ? f.members.slice(0, 1) : f.members })}>{k === 'solo' ? 'เดี่ยว' : 'ทีม'}</button>
+                <button key={k} type="button" className={`btn btn-sm btn-pop ${kind === k ? '' : 'btn-pop-cream'}`} aria-pressed={kind === k}
+                  onClick={() => { setKind(k); if (k === 'solo') setMembers(members.slice(0, 1)); }}>{k === 'solo' ? 'เดี่ยว' : 'ทีม'}</button>
               ))}
             </div>
-            <label className="form-label fw-bold small" htmlFor="a-members">{f.kind === 'team' ? 'สมาชิกทีม (ค้นจากรายชื่อพนักงาน — ข้ามแผนกได้)' : 'ผู้ประกวด (ค้นจากรายชื่อพนักงาน)'}</label>
-            <div className="mb-2">
-              <MemberPicker id="a-members" people={state.people.filter((p) => f.kind === 'team' || !taken.has(p.id))} value={f.members} onChange={setMembers} max={f.kind === 'solo' ? 1 : 30} />
+            <label className="form-label fw-bold small" htmlFor="a-members">{kind === 'team' ? 'สมาชิกทีม (ค้นจากรายชื่อพนักงาน — ข้ามแผนกได้)' : 'ผู้ประกวด (ค้นจากรายชื่อพนักงาน)'}</label>
+            <div className="mb-3">
+              <MemberPicker id="a-members" people={state.people.filter((p) => kind === 'team' || !taken.has(p.id))} value={members} onChange={setMembers} max={kind === 'solo' ? 1 : 30} />
             </div>
-            <input className="form-control mb-2" placeholder={f.kind === 'team' ? 'ชื่อทีมที่ให้ประกาศ' : 'ชื่อที่ให้ประกาศ'} value={f.name} onChange={(x) => setF({ ...f, name: x.target.value })} required />
-            {!f.members.length && <>
-              <input className="form-control mb-2" placeholder="แผนก (ถ้าไม่ได้เลือกจากรายชื่อ)" list="a-depts" value={f.team} onChange={(x) => setF({ ...f, team: x.target.value })} />
-              <datalist id="a-depts">{depts.map((d) => <option key={d} value={d} />)}</datalist>
-            </>}
-            <input className="form-control mb-2" placeholder="ชื่อชุด / คอนเซปต์" value={f.title} onChange={(x) => setF({ ...f, title: x.target.value })} required />
-            <input type="file" accept="image/*" className="form-control mb-3" onChange={async (x) => {
-              const file = x.target.files?.[0]; if (!file) return;
-              try { const photo = await resizeToDataUrl(file); setF((p) => ({ ...p, photo })); } catch (err) { show((err as Error).message); }
-            }} />
-            <button type="submit" className="btn btn-pop w-100"><i className="bi bi-plus-lg me-1" />เพิ่ม</button>
+            <p className="small">ชื่อที่ประกาศ = ชื่อเล่นจากรายชื่อ · แผนกขึ้นอัตโนมัติ</p>
+            <button type="submit" className="btn btn-pop w-100" disabled={!members.length}><i className="bi bi-plus-lg me-1" />เพิ่ม</button>
           </fieldset>
         </form>
       </div>
@@ -457,9 +452,9 @@ function Events({ state, run }: { state: VoteState; run: (r: Result | Promise<Re
       <Modal open={!!view} onClose={() => setView(null)} title={view?.name ?? ''} size="lg">
         {view && (
           <table className="table align-middle mb-0" style={{ ['--bs-table-bg' as string]: 'transparent' }}>
-            <thead><tr><th>#</th><th>ผู้ประกวด</th><th>ชุด</th><th className="text-end">คะแนน</th><th className="text-end">โหวต</th></tr></thead>
+            <thead><tr><th>#</th><th>ผู้ประกวด</th><th>แผนก</th><th className="text-end">คะแนน</th><th className="text-end">โหวต</th></tr></thead>
             <tbody>{tally(view).map((r) => (
-              <tr key={r.c.id}><td className="fw-bold">{r.rank === 1 ? '🏆' : r.rank}</td><td>{r.c.name}</td><td>{r.c.title}</td><td className="text-end fw-bold">{r.points}</td><td className="text-end">{r.votes}</td></tr>
+              <tr key={r.c.id}><td className="fw-bold">{r.rank === 1 ? '🏆' : r.rank}</td><td>{r.c.name}</td><td>{r.c.team}</td><td className="text-end fw-bold">{r.points}</td><td className="text-end">{r.votes}</td></tr>
             ))}</tbody>
           </table>
         )}

@@ -7,12 +7,14 @@ import type { Spin, WheelState } from './types';
 export const SPIN_LEAD = 700; // เผื่อให้ทุกเครื่องได้รับคำสั่งก่อนเริ่ม
 export const SPIN_MS = 5200;
 
-/** คนที่ยังมีสิทธิ์ลุ้น: ลงทะเบียนแล้ว · ยังไม่ได้รางวัล · ไม่ได้ถูกข้าม (ยังไม่มีใครลงทะเบียน = ใช้รายชื่อพิมพ์เอง) */
+/** คนที่ยังมีสิทธิ์ลุ้น: ลงทะเบียนแล้ว + ชื่อที่ host เพิ่มเอง · ยังไม่ได้รางวัล · ไม่ได้ถูกข้าม
+ *  (ยังไม่มีใครลงทะเบียนและไม่ได้เพิ่มชื่อ = ใช้ชื่อตัวอย่าง) */
 export function wheelPool(s: WheelState, ev: EventState | null | undefined) {
   const won = new Set(s.wins.map((w) => w.who));
   const skip = new Set(s.skipped);
-  const all = ev?.attendees.length
-    ? [...ev.attendees].sort((a, b) => a.lucky - b.lucky).map((a) => ({ who: a.id, label: `(${a.lucky}) ${displayName(a)}` }))
+  const extra = (s.extraNames ?? []).map((n) => ({ who: `x:${n}`, label: n }));
+  const all = ev?.attendees.length || extra.length
+    ? [...[...(ev?.attendees ?? [])].sort((a, b) => a.lucky - b.lucky).map((a) => ({ who: a.id, label: `(${a.lucky}) ${displayName(a)}` })), ...extra]
     : s.manualNames.map((n, i) => ({ who: `n:${i}:${n}`, label: n }));
   return all.filter((p) => !won.has(p.who) && !skip.has(p.who));
 }

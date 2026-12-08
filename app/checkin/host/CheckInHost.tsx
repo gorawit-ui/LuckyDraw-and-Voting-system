@@ -8,10 +8,14 @@ import QrCode, { absUrl } from '@/components/QrCode';
 import Modal from '@/components/vote/Modal';
 import Toast from '@/components/vote/Toast';
 import { displayName, isLucky, LUCKY_MAX, LUCKY_MIN } from '@/lib/event/logic';
+import type { Attendee } from '@/lib/event/types';
 import { eventApi, useEvent } from '@/lib/event/store';
 import type { EventState, Person } from '@/lib/event/types';
 import type { Result } from '@/lib/shared/result';
 import { useNow, useToast } from '@/lib/vote/hooks';
+import NotArrived from '@/components/event/NotArrived';
+import { userIdOf } from '@/lib/event/logic';
+import { useVote } from '@/lib/vote/mock-store';
 
 type Run = (r: Result | Promise<Result>) => Promise<Result>;
 
@@ -26,6 +30,7 @@ function Inner() {
   const [ask, setAsk] = useState(false);
   const [edit, setEdit] = useState<string | null>(null);
   const run: Run = async (p) => { const r = await p; show(r.ok ? r.msg ?? '' : r.error); return r; };
+  const walkers = useWalkers();
   if (!state) return null;
   const url = absUrl('/checkin');
   const people = [...state.attendees].sort((a, b) => a.lucky - b.lucky);
@@ -48,14 +53,17 @@ function Inner() {
                 <button type="button" key={m.id} className="chip-pop chip-btn" title={`${m.full ? m.full + ' · ' : ''}แตะเพื่อย้ายเครื่อง / แก้ไข / ยกเลิก`} onClick={() => setEdit(m.id)}>
                   {m.by === 'host' && <i className="bi bi-person-fill-add small" title="ทีม GM ลงแทน" />}
                   {m.committee && <i className="bi bi-award-fill small" title="กรรมการ" />}
+                  {walkers(m) && <span title="ผู้ประกวด Fashion Walk" aria-label="ผู้ประกวด">👑</span>}
                   <b>({m.lucky})</b> {displayName(m)}
                   <i className="bi bi-three-dots-vertical small opacity-50" aria-hidden />
                 </button>
               ))}
               {!people.length && <span className="opacity-75">ยังไม่มีใครลงทะเบียน — ให้ทุกคนหยิบการ์ด Lucky Number แล้วสแกน QR</span>}
             </div>
-            {people.length > 0 && <p className="small mb-0 mt-2"><i className="bi bi-hand-index me-1" />แตะชื่อเพื่อ <b>ย้ายไปเครื่องใหม่</b> · แก้ชื่อ/เลข · ยกเลิกการลงทะเบียน</p>}
+            {people.length > 0 && <p className="small mb-0 mt-2"><i className="bi bi-hand-index me-1" />แตะชื่อเพื่อ <b>ย้ายไปเครื่องใหม่</b> · แก้ชื่อ/เลข · 👑 ลงประกวด · ยกเลิกการลงทะเบียน
+              {people.some(walkers) && <> · <b>👑 ผู้ประกวด {people.filter(walkers).length} คน</b></>}</p>}
           </div>
+          <NotArrived className="mb-3" open />
           <HostAdd event={state} run={run} />
           <RosterAdmin roster={state.roster} run={run} />
         </div>
@@ -70,8 +78,8 @@ function Inner() {
           <div className="card-pop p-3 p-md-4">
             <h2 className="h5">เกมในงานนี้</h2>
             <div className="d-grid gap-2">
-              <Link href="/lucky/wheel" className="btn btn-pop"><i className="bi bi-bullseye me-1" />วงล้อของขวัญบริษัท (iPad)</Link>
-              <Link href="/lucky/gacha/host" className="btn btn-pop"><i className="bi bi-gift me-1" />host จับฉลากของขวัญ</Link>
+              <Link href="/lucky/wheel" className="btn btn-pop"><i className="bi bi-bullseye me-1" />จับของขวัญบริษัท (iPad)</Link>
+              <Link href="/lucky/gacha/host" className="btn btn-pop"><i className="bi bi-gift me-1" />host จับของขวัญพนักงาน</Link>
               <Link href="/vote/admin" className="btn btn-pop"><i className="bi bi-heart-fill me-1" />หลังบ้าน Fashion Vote</Link>
             </div>
           </div>
@@ -88,11 +96,11 @@ function Inner() {
       <Modal open={ask} onClose={() => setAsk(false)} title="จบงานและล้างข้อมูล?"
         footer={<><button type="button" className="btn btn-pop btn-pop-cream" onClick={() => setAsk(false)}>ยกเลิก</button>
           <button type="button" className="btn btn-pop btn-pop-red" onClick={() => { setAsk(false); void run(eventApi.startEvent()); }}>ล้างข้อมูล เริ่มงานใหม่</button></>}>
-        <p className="mb-2"><b>จะถูกล้าง:</b> การลงทะเบียนทั้งหมด · ผลจับฉลากของขวัญ · ผลวงล้อ · ผู้ประกวดและคะแนน Fashion Vote</p>
-        <p className="mb-2"><b>ยังอยู่:</b> รายชื่อพนักงาน · รายการของขวัญวงล้อ · ชื่องานโหวต</p>
+        <p className="mb-2"><b>จะถูกล้าง:</b> การลงทะเบียนทั้งหมด · ผลจับของขวัญพนักงาน · ผลจับของขวัญบริษัท · ผู้ประกวดและคะแนน Fashion Vote</p>
+        <p className="mb-2"><b>ยังอยู่:</b> รายชื่อพนักงาน · รายการของขวัญ (จับของขวัญบริษัท) · ชื่องานโหวต</p>
         <p className="mb-0 small">ได้รหัสงานและ PIN ใหม่ · ย้อนกลับไม่ได้ — ดาวน์โหลด CSV ก่อนถ้ายังไม่ได้เก็บ</p>
       </Modal>
-      <ManagePerson event={state} id={edit} onClose={() => setEdit(null)} run={run} />
+      <ManagePerson event={state} id={edit} onClose={() => setEdit(null)} run={run} contestant={walkers} />
       <Toast msg={toast} />
     </main>
   );
@@ -180,7 +188,14 @@ function RosterAdmin({ roster, run }: { roster: Person[]; run: Run }) {
 }
 
 /** จัดการคนที่ลงทะเบียนแล้ว: ย้ายไปเครื่องใหม่ (QR/รหัส) · แก้ชื่อหรือเลข · ยกเลิก */
-function ManagePerson({ event, id, onClose, run }: { event: EventState; id: string | null; onClose: () => void; run: Run }) {
+/** ใครเป็นผู้ประกวด Fashion Walk (ติ๊กตอนลงทะเบียน หรืออยู่ในรายชื่อผู้ประกวดของงานโหวต) */
+function useWalkers() {
+  const ev = useVote().event;
+  const ids = useMemo(() => new Set((ev?.contestants ?? []).filter((c) => c.status === 'approved').flatMap((c) => [c.slackId, ...(c.members ?? [])]).filter(Boolean)), [ev]);
+  return (a: Attendee) => !!a.walk || ids.has(userIdOf(a));
+}
+
+function ManagePerson({ event, id, onClose, run, contestant }: { event: EventState; id: string | null; onClose: () => void; run: Run; contestant: (a: Attendee) => boolean }) {
   const m = event.attendees.find((a) => a.id === id) ?? null;
   const [move, setMove] = useState<{ code: string; exp: number } | null>(null);
   const [tab, setTab] = useState<'move' | 'edit'>('move');
@@ -230,11 +245,15 @@ function ManagePerson({ event, id, onClose, run }: { event: EventState; id: stri
             : <input className="form-control" placeholder={displayName(m)} value={typed} onChange={(e) => setTyped(e.target.value)} maxLength={60} />}
           <label className="form-label fw-bold mt-3" htmlFor="e-num">Lucky Number</label>
           <input id="e-num" className="form-control form-control-lg text-center fw-bold" inputMode="numeric" value={num} onChange={(e) => setNum(e.target.value.replace(/\D/g, '').slice(0, 3))} />
-          <div className="form-text">แก้ให้ตรงกับการ์ดในมือ · ถ้ากาชาปองล็อกรายชื่อไปแล้ว ผลรอบนั้นยังใช้ชื่อ/เลขเดิม</div>
+          <div className="form-text">แก้ให้ตรงกับการ์ดในมือ · ถ้าจับของขวัญพนักงานล็อกรายชื่อไปแล้ว ผลรอบนั้นยังใช้ชื่อ/เลขเดิม</div>
           <button type="button" className="btn btn-pop btn-pop-green w-100 mt-3" disabled={!isLucky(n)} onClick={() => void save()}>บันทึก</button>
         </div>
       )}
       <hr />
+      <button type="button" className={`btn btn-sm btn-pop w-100 mb-2 ${m.walk ? 'btn-pop-cream' : ''}`} onClick={() => void run(eventApi.hostSetWalk(m.id, !m.walk))}>
+        <span className="me-1" aria-hidden>👑</span>{m.walk ? 'เอาออกจากผู้ประกวด Fashion Walk' : 'ลงประกวด Fashion Walk (เดี่ยว)'}
+      </button>
+      {!m.walk && contestant(m) && <p className="small mb-2">คนนี้อยู่ในรายชื่อผู้ประกวดแล้ว (สมัครจากหน้าโหวต/ทีม) — จัดการที่หลังบ้าน Fashion Vote</p>}
       <button type="button" className="btn btn-sm btn-pop btn-pop-red w-100"
         onClick={() => { if (confirm(`ยกเลิกการลงทะเบียน ${displayName(m)}? (ลงทะเบียนใหม่ได้)`)) void run(eventApi.hostRemove(m.id)).then((r) => r.ok && onClose()); }}>
         <i className="bi bi-x-circle me-1" />ยกเลิกการลงทะเบียน

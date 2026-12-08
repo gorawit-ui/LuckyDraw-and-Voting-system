@@ -4,7 +4,7 @@ import ContestantArt from '@/components/vote/ContestantArt';
 import { burst } from '@/lib/fx';
 import { MASCOT } from '@/lib/site';
 import { useNow } from '@/lib/vote/hooks';
-import { approved, ballot, currentRunoff, fmtCountdown, isOpen, stats, tally, teamLabel } from '@/lib/vote/logic';
+import { approved, ballot, currentRunoff, fmtCountdown, isOpen, prizeCount, stats, tally, teamLabel } from '@/lib/vote/logic';
 import { useVote, voteApi } from '@/lib/vote/mock-store';
 
 /**
@@ -29,7 +29,7 @@ export default function StageApp() {
   }, []);
 
   // พลุเมื่อเปิดอันดับ (ใหญ่สุดตอนอันดับ 1) — ยิงเฉพาะตอนค่าเปลี่ยน ไม่ยิงตอนโหลดหน้า
-  const n = event ? approved(event).length : 0;
+  const n = event ? prizeCount(event) : 0;
   useEffect(() => {
     if (!event) return;
     const prev = lastStep.current;
@@ -41,10 +41,14 @@ export default function StageApp() {
 
   if (!ready || !state || !event) return <main className="stage-root" />;
   const st = stats(state, event);
-  const rows = tally(event);
-  const shown = (rank: number) => rank > rows.length - event.revealStep;
-  const allShown = event.revealStep >= rows.length && rows.length > 0;
+  const rows = tally(event).slice(0, n); // ประกาศแค่ 6 อันดับที่มีรางวัล
+  const shown = (rank: number) => rank > n - event.revealStep;
+  const allShown = event.revealStep >= n && n > 0;
   const remain = event.endsAt ? Math.max(0, event.endsAt - now) : 0;
+  // ไม่จับเวลา: โชว์นาฬิกาเฉพาะตอน host กดปิดโหวต (นับถอยหลัง 30 วิ)
+  const timer = event.endsAt
+    ? <div className="stage-closing"><div className="stage-label">ปิดโหวตใน</div><div className="stage-timer is-hurry">{isOpen(event, now) ? fmtCountdown(remain) : '0:00'}</div><p className="stage-sub">ใครยังไม่โหวต รีบกดเลย!</p></div>
+    : null;
 
   return (
     <main className="stage-root">
@@ -57,7 +61,7 @@ export default function StageApp() {
             <div className="stage-label mb-3">พบกับผู้เข้าประกวด {approved(event).length} {approved(event).length === 1 ? 'คน' : 'ราย'}</div>
             <div className="stage-thumbs is-lineup">
               {approved(event).map((c) => (
-                <figure key={c.id}><ContestantArt c={c} /><figcaption>{c.name}<small>{c.title}</small></figcaption></figure>
+                <figure key={c.id}><ContestantArt c={c} /><figcaption>{c.name}<small>{teamLabel(state, c)}</small></figcaption></figure>
               ))}
             </div>
             <p className="stage-sub mt-3">เตรียมโหวตชุดที่ชอบ เปิดโหวตเร็วๆ นี้!</p>
@@ -68,7 +72,6 @@ export default function StageApp() {
           <section className="text-center">
             <h1 className="stage-big">FASHION WALK</h1>
             <p className="stage-sub">สแกน QR ลงทะเบียน → เปิด Fashion Vote → รอโหวต</p>
-            <p className="stage-url">{typeof window !== 'undefined' ? `${location.host}/vote` : '/vote'}</p>
             <div className="stage-thumbs">
               {approved(event).map((c) => (
                 <figure key={c.id}><ContestantArt c={c} /><figcaption>{c.name}</figcaption></figure>
@@ -83,11 +86,11 @@ export default function StageApp() {
             <div className="stage-label mb-3">คะแนนเท่ากัน — โหวตใหม่เฉพาะชุดเหล่านี้ ทุกคนคนละ 1 คะแนน</div>
             <div className="stage-thumbs is-lineup">
               {ballot(event).map((c) => (
-                <figure key={c.id}><ContestantArt c={c} /><figcaption>{c.name}<small>{c.title}</small></figcaption></figure>
+                <figure key={c.id}><ContestantArt c={c} /><figcaption>{c.name}<small>{teamLabel(state, c)}</small></figcaption></figure>
               ))}
             </div>
             <div className="stage-count mt-3"><span>{st.voted}</span><small> / {st.eligible} คนโหวตแล้ว</small></div>
-            <div className={`stage-timer ${remain < 30_000 ? 'is-hurry' : ''}`}>{isOpen(event, now) ? fmtCountdown(remain) : 'หมดเวลา'}</div>
+            {timer}
           </section>
         )}
 
@@ -96,8 +99,7 @@ export default function StageApp() {
             <div className="stage-label">โหวตแล้ว</div>
             <div className="stage-count"><span>{st.voted}</span><small> / {st.eligible} คน</small></div>
             <div className="stage-progress"><div style={{ width: `${st.eligible ? (st.voted / st.eligible) * 100 : 0}%` }} /></div>
-            <div className={`stage-timer ${remain < 30_000 ? 'is-hurry' : ''}`}>{isOpen(event, now) ? fmtCountdown(remain) : 'หมดเวลา'}</div>
-            <p className="stage-sub">คะแนนกำลังรวม เสียงเชียร์พร้อมไหม?</p>
+            {timer ?? <p className="stage-sub mt-3">เปิดโหวตแล้ว! เลือกชุดที่ชอบที่สุดบนมือถือ</p>}
           </section>
         )}
 
@@ -108,26 +110,26 @@ export default function StageApp() {
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={MASCOT('winner')} alt="" className="stage-winner-mascot" width={720} height={720} />
                 <ContestantArt c={rows[0].c} className="stage-winner-art" />
-                <div>
-                  <div className="stage-label">🏆 ผู้ชนะคือ…</div>
+                <div className="stage-winner-text">
+                  <div className="stage-label">🏆 อันดับ 1</div>
                   <div className="stage-winner-name">{rows[0].c.name}</div>
-                  <div className="stage-sub mb-1">{rows[0].c.title} · {teamLabel(state, rows[0].c)}</div>
+                  <div className="stage-winner-team">{teamLabel(state, rows[0].c)}</div>
                   <div className="stage-sub">{rows[0].points} คะแนน · ขอเสียงปรบมือ!</div>
                 </div>
               </div>
             ) : (
-              <div className="text-center stage-label mb-3">{event.revealStep === 0 ? 'ปิดโหวตแล้ว · พร้อมประกาศผล' : 'ลุ้นได้ แต่อย่าเพิ่งกลั้นหายใจ'}</div>
+              <div className="text-center stage-label mb-3">{event.revealStep === 0 ? `ปิดโหวตแล้ว · ประกาศ ${n} อันดับ` : 'ลุ้นได้ แต่อย่าเพิ่งกลั้นหายใจ'}</div>
             )}
-            <ol className={`stage-ranks ${rows.length > 6 ? 'two-col' : ''}`}>
-              {rows.map((r) => (
-                <li key={r.c.id} className={`stage-rank ${shown(r.rank) ? 'is-shown' : ''} ${r.rank === 1 ? 'is-first' : ''}`}>
+            <ol className={`stage-ranks ${allShown ? 'is-final' : ''}`}>
+              {(allShown ? rows.slice(1) : rows).map((r) => (
+                <li key={r.c.id} className={`stage-rank ${shown(r.rank) ? 'is-shown' : ''} ${r.rank <= 3 ? `is-top is-r${r.rank}` : ''}`}>
                   <span className="no">{r.rank}</span>
                   <div className="flip">
-                    <div className="face back">?</div>
+                    <div className="face back">อันดับ {r.rank}</div>
                     <div className="face front">
                       <ContestantArt c={r.c} className="c-art-xs" />
-                      <span className="nm">{r.c.name} <small>{r.c.title}</small></span>
-                      <span className="pts">{r.points}</span>
+                      <span className="nm"><b>{r.c.name}</b><small>{teamLabel(state, r.c)}</small></span>
+                      <span className="pts">{r.points}<small>คะแนน</small></span>
                     </div>
                   </div>
                 </li>

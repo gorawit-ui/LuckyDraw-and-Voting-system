@@ -109,6 +109,13 @@ export const wheelActions: Record<string, Action> = {
     return ok(`บันทึกของรางวัล ${names.length} ชิ้น (ที่มีคนได้แล้วเก็บไว้ ${s.gifts.length - names.length} ชิ้น)`);
   }),
   setManualNames: hostOnly((s, [text]) => { s.manualNames = lines(text); return ok('บันทึกรายชื่อสำรองแล้ว'); }),
+  /** host เพิ่ม/แก้ชื่อบนวงล้อเอง (ไม่ซ้ำ) — คนที่ได้ของไปแล้วยังอยู่ในผล */
+  setExtraNames: hostOnly((s, [text], ctx) => {
+    if (spinning(s, ctx.now)) return fail('รอวงล้อหยุดก่อน');
+    const list = [...new Set(lines(text).map((n) => n.slice(0, 60)))];
+    s.extraNames = list;
+    return ok(list.length ? `บันทึกชื่อที่เพิ่มเอง ${list.length} ชื่อ` : 'ล้างชื่อที่เพิ่มเองแล้ว');
+  }),
   unskipAll: hostOnly((s) => { const n = s.skipped.length; s.skipped = []; return ok(`คืนสิทธิ์ ${n} คน`); }),
   /** เริ่มใหม่: ล้างผลทั้งหมด คืนของทุกชิ้น */
   resetResults: hostOnly((s, _a, ctx) => {
