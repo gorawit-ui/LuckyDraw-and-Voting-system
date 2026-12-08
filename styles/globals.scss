@@ -84,6 +84,12 @@ body {
   .dropdown-menu { border: $outline-w solid $ink; box-shadow: $pop-shadow-sm; background: $cream; }
   .dropdown-item { font-weight: 600; color: $ink; &:hover, &:focus, &.active { color: $ink; background: $mustard; } }
   .navbar-toggler { border-color: $mustard; background: $mustard; }
+  .nav-link { white-space: nowrap; }
+  // iPad แนวนอน (992–1199px): เมนู 5 อันต้องพอดีบรรทัดเดียว
+  @include media-breakpoint-between(lg, xl) {
+    .nav-link { padding-inline: .5rem !important; font-size: .92rem; }
+    .navbar-brand { font-size: 1.05rem; margin-right: .5rem; }
+  }
 }
 
 // ---------- Snack-pack card (การ์ดเลือกเกม — ล้อซองขนมมินิ) ----------
