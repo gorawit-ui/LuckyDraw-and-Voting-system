@@ -11,19 +11,20 @@ import { displayName, isLucky, LUCKY_MAX, LUCKY_MIN } from '@/lib/event/logic';
 import { eventApi, useEvent } from '@/lib/event/store';
 import type { EventState, Person } from '@/lib/event/types';
 import type { Result } from '@/lib/shared/result';
-import { useToast } from '@/lib/vote/hooks';
+import { useNow, useToast } from '@/lib/vote/hooks';
 
 type Run = (r: Result | Promise<Result>) => Promise<Result>;
 
-/** หลังบ้านการลงทะเบียน: PIN/รหัสกรรมการ · QR · ใครมาแล้ว · ลงแทน · รายชื่อพนักงาน */
+/** หลังบ้านการลงทะเบียน: PIN · QR · ใครมาแล้ว · ลงแทน · รายชื่อพนักงาน */
 export default function CheckInHost() {
   return <HostGate title="host ลงทะเบียนเข้างาน"><Inner /></HostGate>;
 }
 
 function Inner() {
-  const { state, hostPin, committeeCode, conn } = useEvent();
+  const { state, hostPin, conn } = useEvent();
   const [toast, show] = useToast();
   const [ask, setAsk] = useState(false);
+  const [edit, setEdit] = useState<string | null>(null);
   const run: Run = async (p) => { const r = await p; show(r.ok ? r.msg ?? '' : r.error); return r; };
   if (!state) return null;
   const url = absUrl('/checkin');
@@ -34,8 +35,6 @@ function Inner() {
       <header className="d-flex flex-wrap align-items-center gap-2 mb-3">
         <h1 className="display-pop mb-0 me-auto" style={{ fontSize: 'clamp(1.6rem, 5vw, 2.6rem)' }}>🎟️ ลงทะเบียน · {state.id}</h1>
         <span className="chip-pop" title="ใช้เข้าหน้า host ทุกเกมบนเครื่องอื่น"><i className="bi bi-key-fill" />PIN {hostPin}</span>
-        <span className="chip-pop" title="แจกให้กรรมการใช้ตอนลงทะเบียน"><i className="bi bi-award-fill" />รหัสกรรมการ {committeeCode}</span>
-        <button type="button" className="btn btn-sm btn-pop btn-pop-cream" onClick={() => void run(eventApi.newCommitteeCode())} title="รหัสหลุด? ออกใหม่">ออกรหัสใหม่</button>
       </header>
       <div className="row g-3">
         <div className="col-lg-8">
@@ -46,16 +45,16 @@ function Inner() {
             </div>
             <div className="d-flex flex-wrap gap-2 member-chips">
               {people.map((m) => (
-                <span key={m.id} className="chip-pop" title={m.full || undefined}>
-                  {m.by === 'host' && <i className="bi bi-pencil-fill small" title="ทีม GM ลงแทน" />}
+                <button type="button" key={m.id} className="chip-pop chip-btn" title={`${m.full ? m.full + ' · ' : ''}แตะเพื่อย้ายเครื่อง / แก้ไข / ยกเลิก`} onClick={() => setEdit(m.id)}>
+                  {m.by === 'host' && <i className="bi bi-person-fill-add small" title="ทีม GM ลงแทน" />}
                   {m.committee && <i className="bi bi-award-fill small" title="กรรมการ" />}
                   <b>({m.lucky})</b> {displayName(m)}
-                  <button type="button" className="btn-close btn-close-sm ms-1" style={{ fontSize: '.6rem' }} aria-label={`ยกเลิก ${displayName(m)}`}
-                    onClick={() => { if (confirm(`ยกเลิกการลงทะเบียน ${displayName(m)}?`)) void run(eventApi.hostRemove(m.id)); }} />
-                </span>
+                  <i className="bi bi-three-dots-vertical small opacity-50" aria-hidden />
+                </button>
               ))}
               {!people.length && <span className="opacity-75">ยังไม่มีใครลงทะเบียน — ให้ทุกคนหยิบการ์ด Lucky Number แล้วสแกน QR</span>}
             </div>
+            {people.length > 0 && <p className="small mb-0 mt-2"><i className="bi bi-hand-index me-1" />แตะชื่อเพื่อ <b>ย้ายไปเครื่องใหม่</b> · แก้ชื่อ/เลข · ยกเลิกการลงทะเบียน</p>}
           </div>
           <HostAdd event={state} run={run} />
           <RosterAdmin roster={state.roster} run={run} />
@@ -65,7 +64,8 @@ function Inner() {
             <h2 className="h5">QR หน้าห้อง</h2>
             <QrCode text={url} size={200} className="mx-auto" />
             <p className="small mt-2 text-break mb-1">{url}</p>
-            <p className="small fw-semibold mb-0">หยิบการ์ด → สแกน → หาชื่อ → ใส่ Lucky Number</p>
+            <p className="small fw-semibold mb-2">หยิบการ์ด → สแกน → หาชื่อ → ใส่ Lucky Number</p>
+            <Link href="/checkin/stage" target="_blank" className="btn btn-pop btn-sm w-100"><i className="bi bi-tv me-1" />เปิดจอ QR บนทีวี</Link>
           </div>
           <div className="card-pop p-3 p-md-4">
             <h2 className="h5">เกมในงานนี้</h2>
@@ -90,8 +90,9 @@ function Inner() {
           <button type="button" className="btn btn-pop btn-pop-red" onClick={() => { setAsk(false); void run(eventApi.startEvent()); }}>ล้างข้อมูล เริ่มงานใหม่</button></>}>
         <p className="mb-2"><b>จะถูกล้าง:</b> การลงทะเบียนทั้งหมด · ผลจับฉลากของขวัญ · ผลวงล้อ · ผู้ประกวดและคะแนน Fashion Vote</p>
         <p className="mb-2"><b>ยังอยู่:</b> รายชื่อพนักงาน · รายการของขวัญวงล้อ · ชื่องานโหวต</p>
-        <p className="mb-0 small">ได้รหัสงาน PIN และรหัสกรรมการใหม่ · ย้อนกลับไม่ได้ — ดาวน์โหลด CSV ก่อนถ้ายังไม่ได้เก็บ</p>
+        <p className="mb-0 small">ได้รหัสงานและ PIN ใหม่ · ย้อนกลับไม่ได้ — ดาวน์โหลด CSV ก่อนถ้ายังไม่ได้เก็บ</p>
       </Modal>
+      <ManagePerson event={state} id={edit} onClose={() => setEdit(null)} run={run} />
       <Toast msg={toast} />
     </main>
   );
@@ -175,5 +176,69 @@ function RosterAdmin({ roster, run }: { roster: Person[]; run: Run }) {
         </div>
       )}
     </div>
+  );
+}
+
+/** จัดการคนที่ลงทะเบียนแล้ว: ย้ายไปเครื่องใหม่ (QR/รหัส) · แก้ชื่อหรือเลข · ยกเลิก */
+function ManagePerson({ event, id, onClose, run }: { event: EventState; id: string | null; onClose: () => void; run: Run }) {
+  const m = event.attendees.find((a) => a.id === id) ?? null;
+  const [move, setMove] = useState<{ code: string; exp: number } | null>(null);
+  const [tab, setTab] = useState<'move' | 'edit'>('move');
+  const [person, setPerson] = useState<Person | null>(null);
+  const [typed, setTyped] = useState('');
+  const [num, setNum] = useState('');
+  const now = useNow(1000);
+  const [lastId, setLastId] = useState<string | null>(null);
+  if (id !== lastId) { setLastId(id); setMove(null); setTab('move'); setPerson(null); setTyped(''); setNum(m ? String(m.lucky) : ''); }
+  const taken = useMemo(() => new Set(event.attendees.filter((a) => a.id !== id).map((a) => a.personId).filter((x): x is string => !!x)), [event.attendees, id]);
+  if (!m) return null;
+  const n = Number(num);
+  const left = move ? Math.max(0, Math.ceil((move.exp - now) / 1000)) : 0;
+  const makeCode = async () => {
+    const r = await eventApi.hostMoveCode(m.id);
+    if (r.ok && r.data?.moveCode) setMove({ code: r.data.moveCode, exp: Number(r.data.exp) });
+    else await run(r);
+  };
+  const save = async () => {
+    const r = await run(eventApi.hostEdit(m.id, person?.id ?? null, person ? '' : typed, n));
+    if (r.ok) onClose();
+  };
+  return (
+    <Modal open={!!id} onClose={onClose} title={`(${m.lucky}) ${displayName(m)}`}>
+      <div className="btn-group w-100 mb-3" role="tablist">
+        <button type="button" className={`btn btn-pop ${tab === 'move' ? '' : 'btn-pop-cream'}`} onClick={() => setTab('move')}><i className="bi bi-phone me-1" />ย้ายไปเครื่องใหม่</button>
+        <button type="button" className={`btn btn-pop ${tab === 'edit' ? '' : 'btn-pop-cream'}`} onClick={() => setTab('edit')}><i className="bi bi-pencil me-1" />แก้ชื่อ/เลข</button>
+      </div>
+      {tab === 'move' ? (
+        <div className="text-center">
+          <p className="small mb-2">เปลี่ยนมือถือ / ลบประวัติเบราว์เซอร์ / เปิดเครื่องอื่น → ให้เครื่องใหม่สแกน QR นี้ เป็นคนเดิมทันที ข้อมูลทุกเกมอยู่ครบ ไม่ต้องลงทะเบียนใหม่</p>
+          {!move || left <= 0 ? (
+            <button type="button" className="btn btn-pop btn-lg" onClick={() => void makeCode()}><i className="bi bi-qr-code me-1" />{move ? 'รหัสหมดอายุ · สร้างใหม่' : 'สร้าง QR ย้ายเครื่อง'}</button>
+          ) : (
+            <>
+              <QrCode text={absUrl(`/checkin?move=${move.code}`)} size={200} className="mx-auto" />
+              <div className="move-code mt-2" aria-label="รหัสย้ายเครื่อง">{move.code}</div>
+              <p className="small mb-0">สแกนไม่ได้? เปิด <b>{absUrl('/checkin')}</b> แล้วกด &quot;มีรหัสย้ายเครื่อง&quot; · ใช้ได้ครั้งเดียว · เหลือ {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</p>
+            </>
+          )}
+        </div>
+      ) : (
+        <div>
+          <label className="form-label fw-bold" htmlFor="e-search">ชื่อ (เว้นว่าง = ชื่อเดิม)</label>
+          {event.roster.length
+            ? <PersonPicker roster={event.roster} taken={taken} value={person} onChange={setPerson} id="e-search" />
+            : <input className="form-control" placeholder={displayName(m)} value={typed} onChange={(e) => setTyped(e.target.value)} maxLength={60} />}
+          <label className="form-label fw-bold mt-3" htmlFor="e-num">Lucky Number</label>
+          <input id="e-num" className="form-control form-control-lg text-center fw-bold" inputMode="numeric" value={num} onChange={(e) => setNum(e.target.value.replace(/\D/g, '').slice(0, 3))} />
+          <div className="form-text">แก้ให้ตรงกับการ์ดในมือ · ถ้ากาชาปองล็อกรายชื่อไปแล้ว ผลรอบนั้นยังใช้ชื่อ/เลขเดิม</div>
+          <button type="button" className="btn btn-pop btn-pop-green w-100 mt-3" disabled={!isLucky(n)} onClick={() => void save()}>บันทึก</button>
+        </div>
+      )}
+      <hr />
+      <button type="button" className="btn btn-sm btn-pop btn-pop-red w-100"
+        onClick={() => { if (confirm(`ยกเลิกการลงทะเบียน ${displayName(m)}? (ลงทะเบียนใหม่ได้)`)) void run(eventApi.hostRemove(m.id)).then((r) => r.ok && onClose()); }}>
+        <i className="bi bi-x-circle me-1" />ยกเลิกการลงทะเบียน
+      </button>
+    </Modal>
   );
 }

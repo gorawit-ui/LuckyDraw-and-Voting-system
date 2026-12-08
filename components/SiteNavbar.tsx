@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { Fragment } from 'react';
 import { usePathname } from 'next/navigation';
-import { hostLinks, site, zones, type ZoneLink } from '@/lib/site';
+import { checkinLinks, hostLinks, site, zones, type ZoneLink } from '@/lib/site';
 
 const HEAD = { guest: 'ผู้ร่วมงาน (มือถือ)', stage: 'จอเวที (ทีวี/โปรเจกเตอร์)' } as const;
 const Item = ({ l }: { l: ZoneLink }) => (
@@ -29,7 +29,7 @@ export default function SiteNavbar() {
                 <i className="bi bi-house-heart-fill me-1" />หน้าแรก
               </Link>
             </li>
-            {zones.map((z) => (
+            {[{ key: 'checkin', href: '/checkin', title: 'ลงทะเบียน', emoji: '🎟️', links: checkinLinks }, ...zones].map((z) => (
               <li key={z.key} className="nav-item dropdown">
                 <a href="#" className={`nav-link dropdown-toggle ${path === z.href || z.links.some((l) => l.group !== 'host' && path === l.href) ? 'active' : ''}`}
                   role="button" data-bs-toggle="dropdown" aria-expanded="false">

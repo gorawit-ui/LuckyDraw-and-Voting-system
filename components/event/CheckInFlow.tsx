@@ -11,7 +11,7 @@ import { MASCOT } from '@/lib/site';
 
 /**
  * ลงทะเบียนเข้างาน (ครั้งเดียว ใช้ทุกเกม — PRODUCT.md D11)
- * 1) หาชื่อ → 2) ใส่ Lucky Number จากการ์ด (+ รหัสกรรมการ ถ้าเป็นกรรมการ) → ยืนยัน [แก้ไข]/[OK]
+ * 1) หาชื่อ → 2) ใส่ Lucky Number จากการ์ด → ยืนยัน [แก้ไข]/[OK] (กรรมการดูจากรายชื่อหลังบ้าน)
  */
 export default function CheckInFlow({ event, removed, show, title = 'ลงทะเบียนเข้างาน' }: {
   event: EventState; removed?: boolean; show: (m: string) => void; title?: string;
@@ -21,7 +21,6 @@ export default function CheckInFlow({ event, removed, show, title = 'ลงท�
   const [typed, setTyped] = useState('');
   const [step, setStep] = useState<1 | 2>(1);
   const [num, setNum] = useState('');
-  const [code, setCode] = useState('');
   const [ask, setAsk] = useState(false);
   const [busy, setBusy] = useState(false);
   const taken = useMemo(() => new Set(event.attendees.map((m) => m.personId).filter((x): x is string => !!x)), [event.attendees]);
@@ -36,10 +35,10 @@ export default function CheckInFlow({ event, removed, show, title = 'ลงท�
   const who = person ? { nick: person.nick, full: person.full, team: person.team } : { nick: cleanName(typed), full: '', team: '' };
   const hasName = useRoster ? !!person : !!who.nick;
   const lucky = Number(num);
-  const ready2 = isLucky(lucky) && (!committee || code.trim().length >= 4);
+  const ready2 = isLucky(lucky);
   const submit = async () => {
     setBusy(true); sending.current = true;
-    const r = await eventApi.checkIn(person?.id ?? null, typed, lucky, code);
+    const r = await eventApi.checkIn(person?.id ?? null, typed, lucky);
     sending.current = false; setBusy(false); setAsk(false);
     if (!r.ok) { show(r.error); setStep(/เลข|รหัส/.test(r.error) ? 2 : 1); }
   };
@@ -74,14 +73,6 @@ export default function CheckInFlow({ event, removed, show, title = 'ลงท�
           <h2 className="h3 text-center mb-1">2. ใส่ Lucky Number</h2>
           <p className="text-center small mb-3">เลขบนการ์ดที่หยิบจากหน้าห้อง ({LUCKY_MIN}–{LUCKY_MAX})</p>
           <LuckyPad value={num} onChange={setNum} />
-          {committee && (
-            <div className="mt-3">
-              <label htmlFor="c-code" className="form-label fw-bold"><i className="bi bi-award me-1" />รหัสกรรมการ (ขอจาก host)</label>
-              <input id="c-code" className="form-control form-control-lg text-center fw-bold" inputMode="numeric" autoComplete="one-time-code"
-                placeholder="6 หลัก" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} />
-              <div className="form-text">ชื่อนี้เป็นกรรมการ (โหวต +10) จึงต้องยืนยันด้วยรหัส</div>
-            </div>
-          )}
           <div className="d-flex gap-2 mt-3">
             <button type="button" className="btn btn-pop btn-pop-cream" onClick={() => setStep(1)}><i className="bi bi-arrow-left" /> ชื่อ</button>
             <button type="button" className="btn btn-pop btn-lg flex-grow-1" disabled={!ready2} onClick={() => setAsk(true)}>ตกลง</button>

@@ -42,7 +42,6 @@ export const zones: Zone[] = [
     packClass: 'pack-lucky',
     tag: '2 เกม',
     links: [
-      { group: 'guest', href: '/checkin', label: 'ลงทะเบียนเข้างาน', icon: 'bi-ticket-perforated', note: 'สแกนครั้งเดียว ใช้ทุกเกม' },
       { group: 'guest', href: '/lucky/gacha', label: 'ตู้กาชาปอง', icon: 'bi-gift', note: 'มือถือทุกคน · จับฉลากของขวัญด้วย Lucky Number', mascot: '/brand/mascot/gacha.webp' },
       { group: 'guest', href: '/lucky/verify', label: 'ตรวจผลด้วยตัวเอง', icon: 'bi-shield-check' },
       { group: 'stage', href: '/lucky/wheel/stage', label: 'วงล้อ · จอเวที', icon: 'bi-easel' },
@@ -70,8 +69,14 @@ export const zones: Zone[] = [
   },
 ];
 
+/** เมนูลงทะเบียน (ใช้ร่วมทุกเกม — อยู่ซ้ายสุด เพราะทุกคนต้องทำก่อน) */
+export const checkinLinks: ZoneLink[] = [
+  { group: 'guest', href: '/checkin', label: 'ลงทะเบียนเข้างาน', icon: 'bi-ticket-perforated', note: 'สแกนครั้งเดียว ใช้ทุกเกม' },
+  { group: 'stage', href: '/checkin/stage', label: 'QR ลงทะเบียน · จอเวที', icon: 'bi-qr-code' },
+];
+
 /** เมนูหลังบ้าน host รวมที่เดียว เรียงตามลำดับใช้งานในงาน */
 export const hostLinks: ZoneLink[] = [
-  { group: 'host', href: '/checkin/host', label: 'ลงทะเบียน · รายชื่อ · กรรมการ · จบงาน', icon: 'bi-person-lines-fill' },
+  { group: 'host', href: '/checkin/host', label: 'ลงทะเบียน · รายชื่อ · ย้ายเครื่อง · จบงาน', icon: 'bi-person-lines-fill' },
   ...zones.flatMap((z) => z.links.filter((l) => l.group === 'host')),
 ];

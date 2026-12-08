@@ -4,7 +4,7 @@
  * host ใน demo ยืนยันตัวด้วย PIN ของงาน · Phase 4 เพิ่ม Sign in with Slack (ผูก Slack ID กับรายชื่อ)
  */
 import { fail, ok, type Out } from '@/lib/shared/result';
-import { cleanName, displayName, isLucky, isStale, LUCKY_MAX, LUCKY_MIN, luckyTaken, nameTaken, parseRoster, personTaken } from './logic';
+import { cleanName, displayName, isLucky, isStale, LUCKY_MAX, LUCKY_MIN, luckyTaken, nameKey, nameTaken, parseRoster, personTaken } from './logic';
 import { SAMPLE_ROSTER } from './sample-roster';
 import type { Attendee, EventState } from './types';
 
@@ -18,22 +18,23 @@ const code = (digits: number) => String(10 ** (digits - 1) + rnd(9 * 10 ** (digi
 const sampleRoster = () => SAMPLE_ROSTER.map(([full, nick, team, com], i) => ({ id: `p_${String(i + 1).padStart(3, '0')}`, full, nick, team, committee: !!com }));
 
 export const eventSeed = (): EventState => ({
-  v: 1, id: `EVT-${code(4)}`, hostPin: code(4), committeeCode: code(6), roster: sampleRoster(), attendees: [], createdAt: Date.now(),
+  v: 1, id: `EVT-${code(4)}`, hostPin: code(4), roster: sampleRoster(), attendees: [], createdAt: Date.now(),
 });
 
 /** host = รู้ PIN ของงานนี้ (ใช้ร่วมกันทุกเกม) */
 export const isHostOf = (s: Pick<EventState, 'id' | 'hostPin'>, host: HostAuth | undefined) => !!host && host.eventId === s.id && host.pin === s.hostPin;
-const hostData = (s: EventState) => ({ eventId: s.id, pin: s.hostPin, code: s.committeeCode });
+const hostData = (s: EventState) => ({ eventId: s.id, pin: s.hostPin });
 const hostOnly = (fn: (s: EventState, args: unknown[], ctx: EventCtx) => Out | Promise<Out>): Action => (s, args, ctx) =>
   isHostOf(s, ctx.host) ? (s.touchedAt = ctx.now, fn(s, args, ctx)) : fail('เฉพาะ host ของงานนี้ — ใส่ PIN ของงานก่อน');
 const str = (x: unknown) => (typeof x === 'string' ? x : '');
 
-const luckyError = (s: EventState, n: unknown) =>
+const luckyError = (s: EventState, n: unknown, except?: string) =>
   !isLucky(n) ? `Lucky Number ต้องเป็นเลข ${LUCKY_MIN}–${LUCKY_MAX}`
-    : luckyTaken(s, n) ? `เลข ${n} มีคนใช้แล้ว — เช็กเลขบนการ์ดอีกครั้ง ถ้าถูกแล้วแจ้ง host` : null;
+    : s.attendees.some((m) => m.lucky === n && m.id !== except) ? `เลข ${n} มีคนใช้แล้ว — เช็กเลขบนการ์ดอีกครั้ง ถ้าถูกแล้วแจ้ง host` : null;
+export const MOVE_MS = 10 * 60 * 1000;
 
 /** สร้างคนลงทะเบียนจาก (personId ในรายชื่อ) หรือ (ชื่อที่พิมพ์เอง: ไม่มีรายชื่อ / host ลงแทน) */
-function makeAttendee(s: EventState, personId: unknown, typed: unknown, lucky: unknown, by: Attendee['by'], now: number, committeeCode?: unknown): Attendee | string {
+function makeAttendee(s: EventState, personId: unknown, typed: unknown, lucky: unknown, by: Attendee['by'], now: number): Attendee | string {
   const le = luckyError(s, lucky);
   if (le) return le;
   const pid = str(personId);
@@ -41,8 +42,7 @@ function makeAttendee(s: EventState, personId: unknown, typed: unknown, lucky: u
     const p = s.roster.find((x) => x.id === pid);
     if (!p) return 'ไม่พบชื่อนี้ในรายชื่อ ลองค้นหาใหม่';
     if (personTaken(s, p.id)) return `${displayName(p)} ลงทะเบียนไปแล้ว — ถ้าไม่ใช่คุณ แจ้ง host`;
-    // กรรมการ (+10) ต้องมีรหัสจาก host กันคนอื่นสวมชื่อ · host ลงแทนได้โดยไม่ต้องใช้รหัส
-    if (p.committee && by === 'self' && str(committeeCode).trim() !== s.committeeCode) return 'รหัสกรรมการไม่ถูกต้อง — ขอรหัสจาก host';
+    // กรรมการ (+10) ดูจากคอลัมน์กรรมการในรายชื่อหลังบ้าน (ตัดรหัสกรรมการออกแล้ว — เว็บจริงยืนยันตัวด้วย Slack)
     return { id: uid(), personId: p.id, nick: p.nick, full: p.full, team: p.team, committee: p.committee, lucky: lucky as number, by, at: now };
   }
   if (by === 'self' && s.roster.length) return 'เลือกชื่อจากรายการค้นหา — ไม่เจอชื่อแจ้ง host ที่โต๊ะลงทะเบียน';
@@ -59,7 +59,7 @@ export const eventActions: Record<string, Action> = {
       return fail('งานนี้ยังใช้อยู่ (มีคนลงทะเบียนแล้ว) — ใช้ PIN ของงานเข้าเป็น host ก่อน หรือรอให้งานเงียบเกิน 6 ชม.');
     let id = `EVT-${code(4)}`;
     while (id === s.id) id = `EVT-${code(4)}`;
-    Object.assign(s, { id, hostPin: code(4), committeeCode: code(6), attendees: [], createdAt: ctx.now, touchedAt: ctx.now });
+    Object.assign(s, { id, hostPin: code(4), moves: [], attendees: [], createdAt: ctx.now, touchedAt: ctx.now });
     return ok('เริ่มงานใหม่แล้ว', hostData(s));
   },
   claimHost(s, [p], ctx) {
@@ -67,7 +67,6 @@ export const eventActions: Record<string, Action> = {
     s.touchedAt = ctx.now;
     return ok('เข้าเป็น host แล้ว', hostData(s));
   },
-  newCommitteeCode: hostOnly((s) => { s.committeeCode = code(6); return ok('ออกรหัสกรรมการใหม่แล้ว', hostData(s)); }),
 
   // ----- รายชื่อพนักงาน -----
   setRoster: hostOnly((s, [text]) => {
@@ -80,8 +79,8 @@ export const eventActions: Record<string, Action> = {
   clearRoster: hostOnly((s) => { s.roster = []; return ok('ล้างรายชื่อแล้ว — ผู้ลงทะเบียนจะพิมพ์ชื่อเอง'); }),
 
   // ----- ลงทะเบียน -----
-  checkIn(s, [personId, typed, lucky, committeeCode], ctx) {
-    const a = makeAttendee(s, personId, typed, lucky, 'self', ctx.now, committeeCode);
+  checkIn(s, [personId, typed, lucky], ctx) {
+    const a = makeAttendee(s, personId, typed, lucky, 'self', ctx.now);
     if (typeof a === 'string') return fail(a);
     s.attendees.push(a);
     return ok('ลงทะเบียนแล้ว!', { eventId: s.id, attendeeId: a.id });
@@ -99,6 +98,43 @@ export const eventActions: Record<string, Action> = {
     s.attendees = s.attendees.filter((x) => x !== a);
     return ok(`ยกเลิกการลงทะเบียน ${displayName(a)} แล้ว`);
   }),
+  /** แก้ชื่อ/เลขของคนที่ลงทะเบียนแล้ว (เลือกชื่อผิด · กดเลขผิด) — ตัวตนในเกมผูกกับชื่อในรายชื่อ */
+  hostEdit: hostOnly((s, [id, personId, typed, lucky]) => {
+    const a = s.attendees.find((x) => x.id === id);
+    if (!a) return fail('ไม่พบรายชื่อนี้');
+    const le = luckyError(s, lucky, a.id);
+    if (le) return fail(le);
+    const pid = str(personId);
+    if (pid) {
+      const p = s.roster.find((x) => x.id === pid);
+      if (!p) return fail('ไม่พบชื่อนี้ในรายชื่อ');
+      if (s.attendees.some((m) => m.personId === p.id && m.id !== a.id)) return fail(`${displayName(p)} ลงทะเบียนอยู่แล้ว`);
+      Object.assign(a, { personId: p.id, nick: p.nick, full: p.full, team: p.team, committee: p.committee });
+    } else if (str(typed).trim()) {
+      const nick = cleanName(str(typed));
+      if (s.attendees.some((m) => m.id !== a.id && nameKey(displayName(m)) === nameKey(nick))) return fail(`มี "${nick}" ลงทะเบียนแล้ว`);
+      Object.assign(a, { personId: null, nick, full: '', team: '', committee: false });
+    }
+    a.lucky = lucky as number;
+    return ok(`แก้เป็น (${a.lucky}) ${displayName(a)} แล้ว`);
+  }),
+  /** ย้ายเครื่อง: host ออกรหัส 6 หลัก (QR) → เครื่องใหม่ใส่รหัส → เป็นคนเดิมทันที ไม่ต้องลงทะเบียนใหม่ */
+  hostMoveCode: hostOnly((s, [id], ctx) => {
+    const a = s.attendees.find((x) => x.id === id);
+    if (!a) return fail('ไม่พบรายชื่อนี้');
+    const live = (s.moves ?? []).filter((m) => m.exp > ctx.now && m.attendeeId !== a.id);
+    let c = code(6);
+    while (live.some((m) => m.code === c)) c = code(6);
+    s.moves = [...live, { code: c, attendeeId: a.id, exp: ctx.now + MOVE_MS }];
+    return ok(`รหัสย้ายเครื่องของ ${displayName(a)} พร้อมแล้ว`, { moveCode: c, exp: String(ctx.now + MOVE_MS) });
+  }),
+  claimMove(s, [c], ctx) {
+    const m = (s.moves ?? []).find((x) => x.code === str(c).trim() && x.exp > ctx.now);
+    const a = m && s.attendees.find((x) => x.id === m.attendeeId);
+    if (!m || !a) return fail('รหัสย้ายเครื่องไม่ถูกต้องหรือหมดอายุ — ขอรหัสใหม่จาก host');
+    s.moves = (s.moves ?? []).filter((x) => x !== m && x.exp > ctx.now);
+    return ok(`ย้ายมาเครื่องนี้แล้ว — คุณคือ (${a.lucky}) ${displayName(a)}`, { eventId: s.id, attendeeId: a.id });
+  },
   /** demo: ลงทะเบียนคนจากรายชื่อพร้อมเลขที่ยังว่าง */
   demoFill: hostOnly((s, [count], ctx) => {
     const want = Math.min(Math.max(Number(count) || 12, 1), 100);
@@ -115,4 +151,7 @@ export const eventActions: Record<string, Action> = {
 };
 
 /** สิ่งที่ทุกเครื่องเห็น — ไม่ส่ง PIN/รหัสกรรมการออกไป */
-export const eventView = (s: EventState): EventState => ({ ...s, hostPin: '', committeeCode: '' });
+export const eventView = (s: EventState): EventState => {
+  const { committeeCode: _old, ...rest } = s as EventState & { committeeCode?: string }; // ข้อมูลเก่าก่อนตัดรหัสกรรมการ
+  return { ...rest, hostPin: '', moves: [] };
+};

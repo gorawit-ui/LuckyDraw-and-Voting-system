@@ -447,3 +447,18 @@ body:has(.stage-root) .navbar-pop { display: none; }
 .c-blocked { font-size: .78rem; font-weight: 700; color: $chili-deep; line-height: 1.2; margin-top: .2rem; }
 .tie-box { border-color: $chili !important; box-shadow: 6px 6px 0 $chili-deep; }
 .reveal-box { background: $mustard; }
+
+// หน้า host ลงทะเบียน: แตะชื่อเพื่อจัดการ · รหัสย้ายเครื่อง
+.chip-btn { cursor: pointer; border-style: solid; &:hover, &:focus-visible { background: $mustard; } }
+.move-code { font-family: var(--font-pixel); font-size: 2rem; letter-spacing: .35em; color: $ink; }
+
+// จอเวทีลงทะเบียน (/checkin/stage)
+.checkin-qr { display: inline-block; background: #fff; padding: 1rem; border: $outline-w solid $ink; border-radius: 1.2rem; box-shadow: 8px 8px 0 $ink;
+  canvas, svg, img { width: min(70vw, 400px) !important; height: auto !important; }
+  @include media-breakpoint-up(lg) { canvas, svg, img { width: min(24vw, 50vh, 400px) !important; } } }
+.checkin-steps { counter-reset: s; list-style: none; padding: 0; margin: 0;
+  li { counter-increment: s; display: flex; align-items: center; gap: 1rem; color: $cream; font-size: clamp(1.3rem, 2.8vw, 2.4rem); font-weight: 700; margin-bottom: 1.6vh;
+    b { color: $mustard; }
+    &::before { content: counter(s); flex: none; display: grid; place-items: center; width: 1.7em; height: 1.7em; border-radius: 50%;
+      background: $mustard; color: $ink; border: 3px solid $ink; font-family: var(--font-display), sans-serif; font-weight: 900; } } }
+.checkin-recent span:first-child { background: $mustard; animation: pop-in .5s cubic-bezier(.3, 1.6, .5, 1); }

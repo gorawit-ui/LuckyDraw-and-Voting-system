@@ -24,9 +24,10 @@ export type EventState = {
   v: 1;
   id: string; // รหัสงาน เช่น EVT-4821 — เปลี่ยนเมื่อเริ่มงานใหม่
   hostPin: string; // demo: PIN ของ host (ของจริง: Slack + สิทธิ์ host)
-  committeeCode: string; // รหัสที่ host แจกกรรมการ ใช้ตอนลงทะเบียน
   roster: Person[];
   attendees: Attendee[];
   createdAt: number;
+  /** รหัสย้ายเครื่อง (host ออกให้ ใช้ครั้งเดียว หมดอายุ 10 นาที) — ไม่ส่งออกไปเครื่องอื่น */
+  moves?: { code: string; attendeeId: string; exp: number }[];
   touchedAt?: number; // host/ลงทะเบียนล่าสุด — งานเงียบเกิน STALE_MS ใครก็เริ่มงานใหม่ได้ (กันลืม PIN)
 };
