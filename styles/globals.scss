@@ -76,6 +76,7 @@ body {
 
 // ---------- Navbar ----------
 .navbar-pop {
+  z-index: 1035; // เหนือแถบ PIN host ไม่ให้แถบทับเมนู dropdown
   background: $ink;
   border-bottom: $outline-w solid $ink;
   .navbar-brand { color: $mustard; }
@@ -428,7 +429,8 @@ body:has(.stage-root) .navbar-pop { display: none; }
   .gift { font-family: var(--font-display); font-weight: 900; font-size: clamp(1.8rem, 4vw, 3.4rem); color: $jalapeno; -webkit-text-stroke: 2px $ink; paint-order: stroke fill; text-shadow: 3px 4px 0 $ink; line-height: 1.1; } }
 
 /* แถบ PIN host ติดหัวจอทุกหน้า host */
-.host-pin-bar { position: sticky; top: 0; z-index: 1030; display: flex; align-items: center; justify-content: center; gap: .5rem; flex-wrap: wrap;
+// อยู่ใต้ navbar (navbar z สูงกว่า เมนู dropdown จะได้ไม่โดนแถบนี้ทับ) และติดใต้ navbar ตอนเลื่อนจอ
+.host-pin-bar { position: sticky; top: 72px; z-index: 1010; @include media-breakpoint-up(lg) { top: 67px; } display: flex; align-items: center; justify-content: center; gap: .5rem; flex-wrap: wrap;
   background: $ink; color: $cream; padding: .3rem 1rem; font-weight: 600; font-size: .95rem; border-bottom: 3px solid $mustard;
   .host-pin { font-family: var(--font-display); color: $mustard; font-size: 1.25rem; letter-spacing: .12em; } }
 
