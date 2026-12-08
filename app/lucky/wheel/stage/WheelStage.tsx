@@ -21,8 +21,10 @@ export default function WheelStage() {
   const chosen = selectedGift(state);
   // ออกไปแล้ว (ตามลำดับ) — ผลที่กำลังหมุนยังไม่โชว์จนวงหยุด
   const given = state.wins.filter((w) => phase === 'done' || w.id !== spin?.winId);
-  const SHOW = 14;
-  const hidden = Math.max(0, given.length - SHOW);
+  // คนเยอะ (เช่น 80 ชิ้น): หน้าละ 10 รายการ วนหน้าเองทุก 6 วิ · หมุนเสร็จ/กำลังหมุน → ค้างหน้าล่าสุด (ไฮไลต์คนล่าสุด)
+  const PER = 10, pages = Math.max(1, Math.ceil(given.length / PER));
+  const page = phase !== 'idle' || pages === 1 ? pages - 1 : Math.floor(now / 6000) % pages;
+  const latest = given[given.length - 1]?.id;
 
   return (
     <main className="stage-root stage-lucky">
@@ -68,12 +70,14 @@ export default function WheelStage() {
             )}
             {given.length > 0 && (
               <div className="stage-given mt-3">
-                <div className="stage-given-head">ออกไปแล้ว {given.length} ชิ้น{hidden > 0 && <small> · แสดง {SHOW} ล่าสุด</small>}</div>
-                <ol start={hidden + 1} className={given.length - hidden > 7 ? 'is-2col' : ''}>
-                  {given.slice(hidden).map((w) => (
-                    <li key={w.id}><b>{w.giftName}</b> <span>— {w.name}</span></li>
+                <div className="stage-given-head">ออกไปแล้ว {given.length} ชิ้น · เหลือ {left.length} ชิ้น
+                  {pages > 1 && <small> · หน้า {page + 1}/{pages}</small>}</div>
+                <ol start={page * PER + 1} key={page} className="stage-given-page">
+                  {given.slice(page * PER, page * PER + PER).map((w) => (
+                    <li key={w.id} className={w.id === latest ? 'is-latest' : ''}><b>{w.giftName}</b> <span>— {w.name}</span></li>
                   ))}
                 </ol>
+                {pages > 1 && <div className="stage-given-dots" aria-hidden>{Array.from({ length: pages }, (_, i) => <i key={i} className={i === page ? 'on' : ''} />)}</div>}
               </div>
             )}
           </div>

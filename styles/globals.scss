@@ -438,9 +438,13 @@ body:has(.stage-root) .navbar-pop { display: none; }
   .gift { font-family: var(--font-display); font-weight: 900; font-size: clamp(1.4rem, 4vw, 2.6rem); color: $jalapeno; -webkit-text-stroke: 1.5px $ink; paint-order: stroke fill; text-shadow: 2px 3px 0 $ink; } }
 .stage-given { background: rgba($ink, .6); color: $cream; border: 3px solid $ink; border-radius: 1rem; padding: .7rem 1rem; text-align: left;
   .stage-given-head { font-weight: 800; color: $mustard; font-size: clamp(1rem, 1.6vw, 1.4rem); small { color: $cream; opacity: .7; font-weight: 600; } }
-  ol { margin: .3rem 0 0; padding-left: 2.2em; font-size: clamp(.85rem, 1.25vw, 1.2rem); line-height: 1.35;
-    &.is-2col { columns: 2; column-gap: 2.4em; } }
-  li { break-inside: avoid; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; b { color: $mustard; } span { opacity: .9; } } }
+  // หน้าละ 10 รายการ ความสูงคงที่ จอไม่กระโดด
+  ol { margin: .3rem 0 0; padding-left: 2.4em; font-size: clamp(.85rem, 1.2vw, 1.15rem); line-height: 1.4; min-height: calc(10 * 1.4em);
+    animation: pop-in .4s ease both; }
+  li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; b { color: $mustard; } span { opacity: .9; }
+    &.is-latest { background: rgba($mustard, .2); border-radius: .4em; margin-left: -.3em; padding-left: .3em; } }
+  .stage-given-dots { display: flex; justify-content: center; gap: .35rem; margin-top: .4rem;
+    i { width: .5rem; height: .5rem; border-radius: 50%; background: rgba($cream, .3); &.on { background: $mustard; } } } }
 .stage-wheel { width: min(100%, 72vh); margin: 0 auto; .wheel-wrap { max-width: none; } }
 .stage-win { background: $cream; color: $ink; border: 4px solid $ink; border-radius: 1.4rem; box-shadow: 8px 8px 0 $ink; padding: 1.2rem 1.4rem; text-align: center;
   .who { font-family: var(--font-display); font-weight: 900; font-size: clamp(2rem, 4.5vw, 4rem); line-height: 1.05; }
