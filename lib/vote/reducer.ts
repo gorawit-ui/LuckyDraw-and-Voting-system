@@ -28,7 +28,7 @@ export function voteHydrate(s: VoteState, deps: Deps) {
   s.users = (ev?.attendees ?? []).map((a) => ({
     id: userIdOf(a), name: a.nick || a.full, dept: a.team, isManager: a.committee, isHost: false,
   }));
-  s.people = [...(ev?.roster ?? []),
+  s.people = [...(ev?.roster ?? []).map(({ email: _e, ...p }) => p),
     ...(ev?.attendees ?? []).filter((a) => !a.personId).map((a) => ({ id: a.id, full: a.full, nick: a.nick, team: a.team, committee: a.committee }))];
   syncWalkers(s, ev?.attendees ?? []);
 }

@@ -3,6 +3,7 @@
  * event = ข้อมูลกลาง (รายชื่อ + การลงทะเบียน + host) · gacha/vote/wheel อ่าน event แบบอ่านอย่างเดียว (deps)
  */
 import { eventActions, eventSeed, eventView, isHostOf, type HostAuth, type SlackUser } from '@/lib/event/reducer';
+import { userIdOf } from '@/lib/event/logic';
 import type { EventState } from '@/lib/event/types';
 import { gachaActions, gachaHydrate, gachaPersist, gachaSeed, gachaView, type GachaCtx } from '@/lib/gacha/reducer';
 import { voteActions, voteHydrate, votePersist, voteSeed, type VoteCtx } from '@/lib/vote/reducer';
@@ -47,7 +48,16 @@ export const stores: Record<string, StoreDef> = {
   },
   vote: {
     seed: voteSeed, actions: voteActions, deps: ['event'], hydrate: voteHydrate, persist: votePersist, view: (s) => s,
-    ctx: (raw, now, deps): VoteCtx => ({ now, me: meOf(raw), isHost: isHost(raw, deps) }),
+    // เปิด Slack login: ตัวตนผู้โหวตมาจากบัญชีที่ login (cookie) เท่านั้น ไม่เชื่อ ctx.me จากเครื่อง
+    ctx: (raw, now, deps): VoteCtx => {
+      let me = meOf(raw);
+      if (raw.authRequired === true) {
+        const sub = slackOf(raw)?.sub;
+        const a = sub ? deps.event?.attendees.find((x) => x.slackId === sub) : null;
+        me = a ? userIdOf(a) : null;
+      }
+      return { now, me, isHost: isHost(raw, deps) };
+    },
   },
   wheel: {
     seed: wheelSeed, actions: wheelActions, deps: ['event'], hydrate: wheelHydrate, view: (s) => s,

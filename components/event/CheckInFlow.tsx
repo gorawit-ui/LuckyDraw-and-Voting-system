@@ -19,14 +19,17 @@ export default function CheckInFlow({ event, removed, show, title = 'ลงท�
   event: EventState; removed?: boolean; show: (m: string) => void; title?: string;
 }) {
   // Sign in with Slack (เปิดเมื่อ server ตั้งค่าไว้): ยังไม่ login = ต้อง login ก่อน · ลงทะเบียนไว้แล้ว (เปลี่ยนเครื่อง) = เป็นคนเดิมทันที
-  const { info: auth, logout: onLogout } = useAuth();
+  const { info: auth, logout: onLogout, reload: reloadAuth } = useAuth();
   const [loginError, setLoginError] = useState<string | null>(null);
   useEffect(() => {
     const e = new URLSearchParams(window.location.search).get('login_error');
     if (e) { setLoginError(e); window.history.replaceState(null, '', window.location.pathname); }
   }, []);
   useEffect(() => {
-    if (auth?.attendeeId && auth.eventId === event.id) meSession.set({ eventId: event.id, attendeeId: auth.attendeeId });
+    if (!auth?.enabled || auth.failed || !auth.user) return;
+    // เปิด Slack login: ตัวตนในเครื่อง = บัญชีที่ login เท่านั้น (เครื่องใช้ร่วมกัน/สลับบัญชี ไม่ค้างเป็นคนเดิม)
+    if (auth.attendeeId && auth.eventId === event.id) meSession.set({ eventId: event.id, attendeeId: auth.attendeeId });
+    else meSession.set(null);
   }, [auth, event.id]);
   const roster = event.roster;
   const [person, setPerson] = useState<Person | null>(null);
@@ -63,6 +66,7 @@ export default function CheckInFlow({ event, removed, show, title = 'ลงท�
         <h2 className="h3 mb-1">{title}</h2>
         <p className="small mb-3">เข้าสู่ระบบด้วยบัญชี Slack ของบริษัทก่อน แล้วค่อยหยิบ Lucky Number มาใส่</p>
         {loginError && <div className="alert alert-warning border-2 border-dark small">{LOGIN_ERRORS[loginError] ?? 'เข้าสู่ระบบไม่สำเร็จ — ลองใหม่อีกครั้ง'}</div>}
+        {auth.failed && <div className="alert alert-danger border-2 border-dark small">โหลดสถานะเข้าสู่ระบบไม่สำเร็จ — เช็กสัญญาณแล้ว <button type="button" className="btn btn-link btn-sm p-0 align-baseline" onClick={reloadAuth}>ลองใหม่</button></div>}
         <a className="btn btn-pop btn-lg w-100" href={`/api/auth/slack?next=${encodeURIComponent(typeof window === 'undefined' ? '/checkin' : window.location.pathname)}`}><i className="bi bi-slack me-2" />Sign in with Slack</a>
         <p className="small mt-3 mb-0">งาน {event.id}</p>
       </div>

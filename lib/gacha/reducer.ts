@@ -29,7 +29,7 @@ export function gachaHydrate(s: GachaState, deps: Deps) {
   const ev = deps.event;
   if (!ev) return;
   if (!s.room || s.room.eventId !== ev.id) s.room = { ...newRoom(ev.id, ev.createdAt), id: `ROOM-${ev.id.slice(4)}` };
-  if (s.room.status === 'open') s.room.members = [...ev.attendees].sort((a, b) => a.lucky - b.lucky);
+  if (s.room.status === 'open') s.room.members = ev.attendees.map(({ slackId: _s, ...a }) => a).sort((a, b) => a.lucky - b.lucky);
 }
 /** ไม่ต้องบันทึกรายชื่อตอนเปิดรับ (คำนวณจากการลงทะเบียนได้) */
 export const gachaPersist = (s: GachaState): GachaState =>
@@ -77,4 +77,6 @@ export const gachaActions: Record<string, Action> = {
   }),
 };
 
-export const gachaView = (s: GachaState): GachaState => s;
+/** ตัด Slack ID ออกจากสมาชิกก่อนส่งให้หน้าเว็บ (ใครก็เรียก GET ได้) */
+export const gachaView = (s: GachaState): GachaState =>
+  s.room ? { ...s, room: { ...s.room, members: s.room.members.map(({ slackId: _s, ...a }) => a) } } : s;
