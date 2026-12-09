@@ -17,8 +17,9 @@ export default function HostGate({ title, children }: { title: string; children:
   const [toast, show] = useToast();
   const [p, setP] = useState('');
   const run = async (x: Promise<Result>) => { const r = await x; show(r.ok ? r.msg ?? '' : r.error); };
-  const stale = !!state && state.attendees.length > 0 && isStale(state, serverNow());
-  const locked = !!state && state.attendees.length > 0 && !stale;
+  const inUse = !!state && (state.attendees.length > 0 || state.roster.length > 0); // มีรายชื่อหรือมีคนลงทะเบียน = งานใช้อยู่
+  const stale = inUse && isStale(state!, serverNow());
+  const locked = inUse && !stale;
   if (!ready || !state) return <main className="container py-5 text-center text-cream"><div className="spinner-border" /></main>;
   if (isHost) return <>
     {/* PIN ติดหัวจอทุกหน้า host — ทีมงานหาเจอตลอด (ฟีดแบ็ก 2026-12-08) */}
@@ -43,12 +44,12 @@ export default function HostGate({ title, children }: { title: string; children:
           <i className="bi bi-hourglass-bottom me-1" />งาน {state.id} ไม่มีความเคลื่อนไหวเกิน 6 ชม. ถือว่าจบแล้ว — เริ่มงานใหม่ได้เลยโดยไม่ต้องใช้ PIN เดิม (ข้อมูลเก่าจะถูกล้าง)
         </div>}
         <button type="button" className="btn btn-pop btn-pop-green w-100" disabled={locked}
-          onClick={() => { if (!state.attendees.length || confirm(`ล้างข้อมูลงาน ${state.id} (ลงทะเบียน ${state.attendees.length} คน) แล้วเริ่มงานใหม่?`)) void run(eventApi.startEvent()); }}>
+          onClick={() => { if (!inUse || confirm(`ล้างข้อมูลงาน ${state.id} (รายชื่อ ${state.roster.length} คน · ลงทะเบียน ${state.attendees.length} คน) แล้วเริ่มงานใหม่?`)) void run(eventApi.startEvent()); }}>
           <i className="bi bi-plus-circle me-1" />เริ่มงานใหม่ (ได้ PIN ใหม่)
         </button>
         <p className="small mt-3 mb-0">
           <i className="bi bi-info-circle me-1" />PIN อยู่ที่แถบบนสุดของหน้า host บนเครื่องที่เข้าเป็น host แล้ว
-          {locked && ' · งานนี้มีคนลงทะเบียนแล้ว เริ่มงานใหม่ได้เฉพาะ host (หรือเมื่องานเงียบเกิน 6 ชม.)'}
+          {locked && ' · งานนี้มีรายชื่อหรือมีคนลงทะเบียนแล้ว เริ่มงานใหม่ได้เฉพาะ host (หรือเมื่องานเงียบเกิน 6 ชม.)'}
           {' '}· ของจริงจะเข้าด้วย Slack
         </p>
       </div>
