@@ -96,8 +96,8 @@ function Inner() {
       <Modal open={ask} onClose={() => setAsk(false)} title="จบงานและล้างข้อมูล?"
         footer={<><button type="button" className="btn btn-pop btn-pop-cream" onClick={() => setAsk(false)}>ยกเลิก</button>
           <button type="button" className="btn btn-pop btn-pop-red" onClick={() => { setAsk(false); void run(eventApi.startEvent()); }}>ล้างข้อมูล เริ่มงานใหม่</button></>}>
-        <p className="mb-2"><b>จะถูกล้าง:</b> การลงทะเบียนทั้งหมด · ผลจับของขวัญพนักงาน · ผลจับของขวัญบริษัท · ผู้ประกวดและคะแนน Fashion Vote</p>
-        <p className="mb-2"><b>ยังอยู่:</b> รายชื่อพนักงาน · รายการของขวัญ (จับของขวัญบริษัท) · ชื่องานโหวต</p>
+        <p className="mb-2"><b>จะถูกล้าง:</b> รายชื่อพนักงาน · การลงทะเบียนทั้งหมด · ผลจับของขวัญพนักงาน · ผลจับของขวัญบริษัท · ผู้ประกวดและคะแนน Fashion Vote</p>
+        <p className="mb-2"><b>ยังอยู่:</b> รายการของขวัญ (จับของขวัญบริษัท) · ชื่องานโหวต</p>
         <p className="mb-0 small">ได้รหัสงานและ PIN ใหม่ · ย้อนกลับไม่ได้ — ดาวน์โหลด CSV ก่อนถ้ายังไม่ได้เก็บ</p>
       </Modal>
       <ManagePerson event={state} id={edit} onClose={() => setEdit(null)} run={run} contestant={walkers} />

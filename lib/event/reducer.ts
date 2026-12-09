@@ -18,7 +18,7 @@ const code = (digits: number) => String(10 ** (digits - 1) + rnd(9 * 10 ** (digi
 const sampleRoster = () => SAMPLE_ROSTER.map(([full, nick, team, com], i) => ({ id: `p_${String(i + 1).padStart(3, '0')}`, full, nick, team, committee: !!com }));
 
 export const eventSeed = (): EventState => ({
-  v: 1, id: `EVT-${code(4)}`, hostPin: code(4), roster: sampleRoster(), attendees: [], createdAt: Date.now(),
+  v: 1, id: `EVT-${code(4)}`, hostPin: code(4), roster: [], attendees: [], createdAt: Date.now(),
 });
 
 /** host = รู้ PIN ของงานนี้ (ใช้ร่วมกันทุกเกม) */
@@ -53,13 +53,13 @@ function makeAttendee(s: EventState, personId: unknown, typed: unknown, lucky: u
 }
 
 export const eventActions: Record<string, Action> = {
-  /** เริ่มงานใหม่: รหัสงาน/PIN/รหัสกรรมการใหม่ ล้างการลงทะเบียน (รายชื่อพนักงานยังอยู่) */
+  /** เริ่มงานใหม่: รหัสงาน/PIN ใหม่ ล้างการลงทะเบียน + รายชื่อพนักงาน (ห้องว่างจริง ไม่มีรายชื่อค้าง — ผู้ใช้ 2026-12-09) */
   startEvent(s, _a, ctx) {
     if (s.attendees.length && !isHostOf(s, ctx.host) && !isStale(s, ctx.now))
       return fail('งานนี้ยังใช้อยู่ (มีคนลงทะเบียนแล้ว) — ใช้ PIN ของงานเข้าเป็น host ก่อน หรือรอให้งานเงียบเกิน 6 ชม.');
     let id = `EVT-${code(4)}`;
     while (id === s.id) id = `EVT-${code(4)}`;
-    Object.assign(s, { id, hostPin: code(4), moves: [], attendees: [], createdAt: ctx.now, touchedAt: ctx.now });
+    Object.assign(s, { id, hostPin: code(4), roster: [], moves: [], attendees: [], createdAt: ctx.now, touchedAt: ctx.now });
     return ok('เริ่มงานใหม่แล้ว', hostData(s));
   },
   claimHost(s, [p], ctx) {
