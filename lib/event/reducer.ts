@@ -9,7 +9,8 @@ import { SAMPLE_ROSTER } from './sample-roster';
 import type { Attendee, EventState } from './types';
 
 export type HostAuth = { eventId: string; pin: string } | null;
-export type EventCtx = { now: number; host?: HostAuth };
+export type SlackUser = { sub: string; email: string; name: string };
+export type EventCtx = { now: number; host?: HostAuth; /** บัญชี Slack ที่ login (server อ่านจากคุกกี้เอง) */ auth?: SlackUser | null; /** เปิดใช้ Slack login = ลงทะเบียนเองต้อง login ก่อน */ authRequired?: boolean };
 type Action = (s: EventState, args: unknown[], ctx: EventCtx) => Out | Promise<Out>;
 
 const rnd = (n: number) => crypto.getRandomValues(new Uint32Array(1))[0] % n;
@@ -34,7 +35,7 @@ const luckyError = (s: EventState, n: unknown, except?: string) =>
 export const MOVE_MS = 10 * 60 * 1000;
 
 /** สร้างคนลงทะเบียนจาก (personId ในรายชื่อ) หรือ (ชื่อที่พิมพ์เอง: ไม่มีรายชื่อ / host ลงแทน) */
-function makeAttendee(s: EventState, personId: unknown, typed: unknown, lucky: unknown, by: Attendee['by'], now: number): Attendee | string {
+function makeAttendee(s: EventState, personId: unknown, typed: unknown, lucky: unknown, by: Attendee['by'], now: number, auth?: SlackUser | null): Attendee | string {
   const le = luckyError(s, lucky);
   if (le) return le;
   const pid = str(personId);
@@ -42,14 +43,16 @@ function makeAttendee(s: EventState, personId: unknown, typed: unknown, lucky: u
     const p = s.roster.find((x) => x.id === pid);
     if (!p) return 'ไม่พบชื่อนี้ในรายชื่อ ลองค้นหาใหม่';
     if (personTaken(s, p.id)) return `${displayName(p)} ลงทะเบียนไปแล้ว — ถ้าไม่ใช่คุณ แจ้ง host`;
+    // รายชื่อมีอีเมล → ต้องตรงกับบัญชี Slack ที่ login (กันเลือกชื่อคนอื่น) · ไม่มีอีเมล → เลือกชื่อตัวเองได้
+    if (by === 'self' && auth && p.email && p.email !== auth.email) return `${displayName(p)} ไม่ใช่บัญชี Slack ของคุณ — เลือกชื่อตัวเอง`;
     // กรรมการ (+10) ดูจากคอลัมน์กรรมการในรายชื่อหลังบ้าน (ตัดรหัสกรรมการออกแล้ว — เว็บจริงยืนยันตัวด้วย Slack)
-    return { id: uid(), personId: p.id, nick: p.nick, full: p.full, team: p.team, committee: p.committee, lucky: lucky as number, by, at: now };
+    return { id: uid(), personId: p.id, nick: p.nick, full: p.full, team: p.team, committee: p.committee, lucky: lucky as number, by, at: now, ...(by === 'self' && auth ? { slackId: auth.sub } : {}) };
   }
   if (by === 'self' && s.roster.length) return 'เลือกชื่อจากรายการค้นหา — ไม่เจอชื่อแจ้ง host ที่โต๊ะลงทะเบียน';
   const nick = cleanName(str(typed));
   if (!nick) return 'ใส่ชื่อก่อน';
   if (nameTaken(s, nick)) return `มี "${nick}" ลงทะเบียนแล้ว — ใส่ทีมต่อท้าย เช่น ${nick} (Sales)`;
-  return { id: uid(), personId: null, nick, full: '', team: '', committee: false, lucky: lucky as number, by, at: now };
+  return { id: uid(), personId: null, nick, full: '', team: '', committee: false, lucky: lucky as number, by, at: now, ...(by === 'self' && auth ? { slackId: auth.sub } : {}) };
 }
 
 export const eventActions: Record<string, Action> = {
@@ -80,7 +83,11 @@ export const eventActions: Record<string, Action> = {
 
   // ----- ลงทะเบียน -----
   checkIn(s, [personId, typed, lucky, walk], ctx) {
-    const a = makeAttendee(s, personId, typed, lucky, 'self', ctx.now);
+    if (ctx.authRequired && !ctx.auth) return fail('ต้อง Sign in with Slack ก่อนลงทะเบียน');
+    // บัญชี Slack นี้ลงทะเบียนไปแล้ว (เช่น เปลี่ยนเครื่อง) → เป็นคนเดิม ไม่สร้างซ้ำ
+    const had = ctx.auth && s.attendees.find((m) => m.slackId === ctx.auth!.sub);
+    if (had) return ok('คุณลงทะเบียนไว้แล้ว', { eventId: s.id, attendeeId: had.id });
+    const a = makeAttendee(s, personId, typed, lucky, 'self', ctx.now, ctx.auth);
     if (typeof a === 'string') return fail(a);
     if (walk === true) a.walk = true;
     s.attendees.push(a);
@@ -161,5 +168,6 @@ export const eventActions: Record<string, Action> = {
 /** สิ่งที่ทุกเครื่องเห็น — ไม่ส่ง PIN/รหัสกรรมการออกไป */
 export const eventView = (s: EventState): EventState => {
   const { committeeCode: _old, ...rest } = s as EventState & { committeeCode?: string }; // ข้อมูลเก่าก่อนตัดรหัสกรรมการ
-  return { ...rest, hostPin: '', moves: [] };
+  // ไม่ส่งอีเมลในรายชื่อ และ Slack ID ของคนลงทะเบียนออกไปที่เครื่องอื่น
+  return { ...rest, hostPin: '', moves: [], roster: rest.roster.map(({ email: _e, ...p }) => p), attendees: rest.attendees.map(({ slackId: _s, ...a }) => a) };
 };

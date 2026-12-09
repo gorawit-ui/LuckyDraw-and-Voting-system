@@ -2,7 +2,7 @@
  * รายการ store ที่ API /api/store/[name] รู้จัก (ฝั่ง server)
  * event = ข้อมูลกลาง (รายชื่อ + การลงทะเบียน + host) · gacha/vote/wheel อ่าน event แบบอ่านอย่างเดียว (deps)
  */
-import { eventActions, eventSeed, eventView, isHostOf, type HostAuth } from '@/lib/event/reducer';
+import { eventActions, eventSeed, eventView, isHostOf, type HostAuth, type SlackUser } from '@/lib/event/reducer';
 import type { EventState } from '@/lib/event/types';
 import { gachaActions, gachaHydrate, gachaPersist, gachaSeed, gachaView, type GachaCtx } from '@/lib/gacha/reducer';
 import { voteActions, voteHydrate, votePersist, voteSeed, type VoteCtx } from '@/lib/vote/reducer';
@@ -30,12 +30,16 @@ const hostOf = (raw: Record<string, unknown>): HostAuth => {
   return h && typeof h.eventId === 'string' && typeof h.pin === 'string' ? { eventId: h.eventId, pin: h.pin } : null;
 };
 const isHost = (raw: Record<string, unknown>, deps: Deps) => !!deps.event && isHostOf(deps.event, hostOf(raw));
+const slackOf = (raw: Record<string, unknown>): SlackUser | null => {
+  const a = obj(raw.auth);
+  return a && typeof a.sub === 'string' && typeof a.email === 'string' ? { sub: a.sub, email: a.email, name: typeof a.name === 'string' ? a.name : '' } : null;
+};
 const meOf = (raw: Record<string, unknown>) => (typeof raw.me === 'string' ? raw.me : null);
 
 export const stores: Record<string, StoreDef> = {
   event: {
     seed: eventSeed, actions: eventActions, view: eventView,
-    ctx: (raw, now) => ({ now, host: hostOf(raw) }),
+    ctx: (raw, now) => ({ now, host: hostOf(raw), auth: slackOf(raw), authRequired: raw.authRequired === true }),
   },
   gacha: {
     seed: gachaSeed, actions: gachaActions, deps: ['event'], hydrate: gachaHydrate, persist: gachaPersist, view: gachaView,

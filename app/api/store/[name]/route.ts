@@ -6,6 +6,7 @@
  * ที่เก็บข้อมูลเลือกใน kv(): Firestore บน Google Cloud (STORE_BACKEND=firestore) · Redis บน Vercel · memory ในเครื่อง · Phase 4 เหลือเปลี่ยน ctx เป็น Slack session
  */
 import { NextResponse } from 'next/server';
+import { authEnabled, userOf } from '@/lib/auth/session';
 import { kv } from '@/lib/shared/kv';
 import { stores, type Deps, type StoreDef } from '@/lib/shared/registry';
 import { fail } from '@/lib/shared/result';
@@ -70,6 +71,9 @@ export async function POST(req: Request, { params }: Params) {
   if (!def) return json({ error: 'unknown store' }, 404);
   const body = (await req.json().catch(() => null)) as { action?: string; args?: unknown[]; ctx?: Record<string, unknown> } | null;
   const action = body?.action ?? '';
+  // ตัวตน Slack มาจากคุกกี้ที่เซ็นไว้เท่านั้น — ทับค่าที่เครื่องลูกส่งมา (กันสวมรอย)
+  const user = userOf(req);
+  const rawCtx = { ...(body?.ctx ?? {}), auth: user ? { sub: user.sub, email: user.email, name: user.name } : null, authRequired: authEnabled() };
 
   try {
     for (let attempt = 0; attempt < 15; attempt++) {
@@ -88,7 +92,7 @@ export async function POST(req: Request, { params }: Params) {
       } else {
         const fn = Object.hasOwn(def.actions, action) ? def.actions[action] : null;
         if (!fn) return json({ result: fail('ไม่รู้จักคำสั่งนี้') }, 400);
-        result = await fn(state as never, Array.isArray(body?.args) ? body.args : [], def.ctx(body?.ctx ?? {}, now, deps) as never);
+        result = await fn(state as never, Array.isArray(body?.args) ? body.args : [], def.ctx(rawCtx, now, deps) as never);
       }
       if (!result.ok) return json({ result, now: Date.now() });
       const out = JSON.stringify(def.persist ? def.persist(state as never) : state);

@@ -55,13 +55,13 @@ Handoff เดิม (`costume-vote/SPEC.md` §3) **เคยตัด Vercel �
 ### B2. ตั้งค่าครั้งแรก (ทำเอง ~5 นาที ใน Cloud Shell)
 ```bash
 git clone https://github.com/gorawit-ui/LuckyDraw-and-Voting-system && cd LuckyDraw-and-Voting-system
-PROJECT=party-challenge bash scripts/gcloud-setup.sh
+PROJECT=tdfb-gm-party-challenge bash scripts/gcloud-setup.sh
 ```
 สคริปต์ทำ: เปิด API (Cloud Run, Cloud Build, Artifact Registry, Firestore, Secret Manager) · สร้าง Firestore Native `asia-southeast1` · สร้าง service account `party-challenge-web` (role Cloud Datastore User, ไม่มีไฟล์ key) · เปิดลบข้อมูลเก่าอัตโนมัติ (field `expireAt` = 90 วันหลังแก้ล่าสุด)
 
 ### B3. Deploy (ทุกครั้งที่แก้โค้ด)
 ```bash
-PROJECT=party-challenge bash scripts/deploy-cloudrun.sh
+bash scripts/deploy-cloudrun.sh
 ```
 - ได้ลิงก์ `https://party-challenge-xxxx.asia-southeast1.run.app` — เปิด `/checkin/host` ถ้า**ไม่มี**แถบเตือนเรื่อง Firestore = ต่อสำเร็จ
 - `--min-instances=0` + `--cpu-throttling` → ไม่มีคนใช้ไม่เสียเงิน · วันงานใช้ `MIN=1` กันเปิดหน้าแรกช้า แล้ว deploy กลับเป็น 0
@@ -71,6 +71,19 @@ PROJECT=party-challenge bash scripts/deploy-cloudrun.sh
 - ค่าอ่าน Firestore: server จำ rev ไว้ 0.3 วินาที → จำนวนครั้งอ่านขึ้นกับจำนวน instance ไม่ใช่จำนวนมือถือ (ราว 3–7 ครั้ง/วินาที/instance ระหว่างมีคนเปิด)
 - ภายหลัง: Secrets (Slack, Sheet logger) → Secret Manager แล้ว `--set-secrets` + ให้ service account role Secret Manager Secret Accessor
 - Artifact Registry: ตั้ง cleanup policy เก็บ 2–3 image ล่าสุด (repo `cloud-run-source-deploy`)
+
+### B4. Sign in with Slack
+1. Slack App (สร้างจาก manifest): Redirect URL = `<ลิงก์เว็บ>/api/auth/callback/slack` · user scopes `openid profile email` · Client ID + Team ID ใส่ใน `scripts/deploy.env` (ไม่ใช่ความลับ)
+2. เก็บความลับใน Secret Manager (Cloud Shell) แล้วให้ service account อ่านได้ — ชื่อต้องตรงนี้:
+```bash
+read -rsp "Slack Client Secret: " V && printf %s "$V" | gcloud secrets create slack-client-secret --data-file=- ; unset V
+openssl rand -base64 32 | tr -d '\n' | gcloud secrets create auth-secret --data-file=-
+for s in slack-client-secret auth-secret; do gcloud secrets add-iam-policy-binding $s --member=serviceAccount:party-challenge-web@$PROJECT.iam.gserviceaccount.com --role=roles/secretmanager.secretAccessor; done
+```
+3. deploy ใหม่ (`bash scripts/deploy-cloudrun.sh`) — สคริปต์เปิด Slack login เองเมื่อเจอ secret ทั้งสองตัว
+- เปิดแล้ว: ลงทะเบียนเองต้อง login Slack (เช็ก team ID บริษัท) · บัญชีเดียวลงทะเบียนได้ครั้งเดียว · เปิดจากเครื่องใหม่เป็นคนเดิมอัตโนมัติ · รายชื่อมีคอลัมน์อีเมล → เลือกชื่ออัตโนมัติและห้ามเลือกชื่อคนอื่น (ไม่มีอีเมล = เลือกชื่อตัวเองเอง)
+- host ยังใช้ PIN · กรรมการดูจากคอลัมน์กรรมการในรายชื่อ (ไม่ใช้ Slack user group)
+- Bot Token (`xoxb-…`) ยังไม่ใช้ในรอบนี้
 
 ### ทดสอบ Firestore ในเครื่อง (ไม่บังคับ)
 ใช้ Firestore emulator แล้วตั้ง `FIRESTORE_EMULATOR_HOST=localhost:8080 GOOGLE_CLOUD_PROJECT=demo-party npm run dev` — มี env นี้แล้วจะใช้ Firestore อัตโนมัติ

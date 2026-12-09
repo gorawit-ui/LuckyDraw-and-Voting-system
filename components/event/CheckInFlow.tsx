@@ -4,8 +4,9 @@ import LuckyCard from '@/components/gacha/LuckyCard';
 import LuckyPad from '@/components/gacha/LuckyPad';
 import PersonPicker from '@/components/gacha/PersonPicker';
 import Modal from '@/components/vote/Modal';
+import { LOGIN_ERRORS, useAuth } from '@/lib/auth/client';
 import { cleanName, isLucky, LUCKY_MAX, LUCKY_MIN } from '@/lib/event/logic';
-import { eventApi } from '@/lib/event/store';
+import { eventApi, meSession } from '@/lib/event/store';
 import type { EventState, Person } from '@/lib/event/types';
 import { MASCOT, ZONE } from '@/lib/site';
 import { useVote } from '@/lib/vote/mock-store';
@@ -17,6 +18,16 @@ import { useVote } from '@/lib/vote/mock-store';
 export default function CheckInFlow({ event, removed, show, title = 'ลงทะเบียนเข้างาน' }: {
   event: EventState; removed?: boolean; show: (m: string) => void; title?: string;
 }) {
+  // Sign in with Slack (เปิดเมื่อ server ตั้งค่าไว้): ยังไม่ login = ต้อง login ก่อน · ลงทะเบียนไว้แล้ว (เปลี่ยนเครื่อง) = เป็นคนเดิมทันที
+  const { info: auth, logout: onLogout } = useAuth();
+  const [loginError, setLoginError] = useState<string | null>(null);
+  useEffect(() => {
+    const e = new URLSearchParams(window.location.search).get('login_error');
+    if (e) { setLoginError(e); window.history.replaceState(null, '', window.location.pathname); }
+  }, []);
+  useEffect(() => {
+    if (auth?.attendeeId && auth.eventId === event.id) meSession.set({ eventId: event.id, attendeeId: auth.attendeeId });
+  }, [auth, event.id]);
   const roster = event.roster;
   const [person, setPerson] = useState<Person | null>(null);
   const [typed, setTyped] = useState('');
@@ -36,6 +47,27 @@ export default function CheckInFlow({ event, removed, show, title = 'ลงท�
     if (person && taken.has(person.id) && !sending.current) { setPerson(null); setStep(1); show('มีคนเลือกชื่อนี้ไปแล้ว — ถ้าเป็นชื่อคุณ แจ้ง host'); }
   }, [person, taken, show]);
 
+  // login Slack แล้ว: อีเมลตรงกับรายชื่อ → เลือกชื่อให้เอง · ไม่มีรายชื่อ → ใส่ชื่อจาก Slack ให้แก้ได้
+  useEffect(() => {
+    if (!auth?.user || person) return;
+    const mine = auth.personId ? roster.find((p) => p.id === auth.personId && !taken.has(p.id)) : null;
+    if (mine) setPerson(mine);
+    else if (!useRoster && !typed) setTyped(cleanName(auth.user.name));
+  }, [auth, roster, taken, person, useRoster, typed]);
+  if (auth === null) return <div className="card-pop p-4 text-center"><div className="spinner-border" role="status" aria-label="กำลังโหลด" /></div>;
+  if (auth?.enabled && !auth.user) {
+    return (
+      <div className="card-pop p-3 p-md-4 text-center">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={MASCOT('gacha')} alt="" width={720} height={720} style={{ width: 110, height: 'auto' }} />
+        <h2 className="h3 mb-1">{title}</h2>
+        <p className="small mb-3">เข้าสู่ระบบด้วยบัญชี Slack ของบริษัทก่อน แล้วค่อยหยิบ Lucky Number มาใส่</p>
+        {loginError && <div className="alert alert-warning border-2 border-dark small">{LOGIN_ERRORS[loginError] ?? 'เข้าสู่ระบบไม่สำเร็จ — ลองใหม่อีกครั้ง'}</div>}
+        <a className="btn btn-pop btn-lg w-100" href={`/api/auth/slack?next=${encodeURIComponent(typeof window === 'undefined' ? '/checkin' : window.location.pathname)}`}><i className="bi bi-slack me-2" />Sign in with Slack</a>
+        <p className="small mt-3 mb-0">งาน {event.id}</p>
+      </div>
+    );
+  }
   const committee = !!person?.committee;
   const who = person ? { nick: person.nick, full: person.full, team: person.team } : { nick: cleanName(typed), full: '', team: '' };
   const hasName = useRoster ? !!person : !!who.nick;
@@ -91,7 +123,7 @@ export default function CheckInFlow({ event, removed, show, title = 'ลงท�
           </div>
         </>
       )}
-      <p className="small text-center mt-3 mb-0">งาน {event.id}</p>
+      <p className="small text-center mt-3 mb-0">งาน {event.id}{auth?.user && <> · <i className="bi bi-slack" /> {auth.user.name} {onLogout && <button type="button" className="btn btn-link btn-sm p-0 align-baseline" onClick={() => void onLogout()}>ไม่ใช่คุณ?</button>}</>}</p>
       <Modal open={ask} onClose={() => setAsk(false)} title="เช็กข้อมูลครั้งสุดท้าย"
         footer={<>
           <button type="button" className="btn btn-pop btn-pop-cream" onClick={() => { setAsk(false); if (walk) setStep(1); }}><i className="bi bi-pencil me-1" />แก้ไข</button>

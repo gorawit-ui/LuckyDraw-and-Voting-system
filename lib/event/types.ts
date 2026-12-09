@@ -5,7 +5,7 @@
  */
 
 /** รายชื่อพนักงานที่ทีมงานเตรียมไว้ในหลังบ้าน */
-export type Person = { id: string; full: string; nick: string; team: string; committee: boolean };
+export type Person = { id: string; full: string; nick: string; team: string; committee: boolean; /** อีเมลบริษัท (ไม่บังคับ) — ใช้จับคู่กับบัญชี Slack · ไม่ส่งออกไปเครื่องอื่น */ email?: string };
 
 /** คนที่ลงทะเบียนเข้างานแล้ว (ถือการ์ด Lucky Number) */
 export type Attendee = {
@@ -19,6 +19,8 @@ export type Attendee = {
   by: 'self' | 'host'; // host = ทีม GM ลงชื่อแทน (เช่น คนที่ส่งของขวัญมาแต่ไม่ได้มา)
   /** ติ๊ก "ลงประกวด Fashion Walk" ตอนลงทะเบียน → Fashion Vote สร้างผู้ประกวดเดี่ยวให้อัตโนมัติ (อนุมัติทันที) */
   walk?: boolean;
+  /** บัญชี Slack ที่ลงทะเบียน (เปิดใช้ Slack login) — ไม่ส่งออกไปเครื่องอื่น */
+  slackId?: string;
   at: number;
 };
 

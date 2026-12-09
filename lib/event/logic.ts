@@ -44,12 +44,13 @@ export function parseRoster(text: string): Omit<Person, 'id'>[] {
   for (const line of text.split(/\r?\n/)) {
     const cols = line.split(/\t|,|\|/).map((c) => cleanName(c));
     if (!cols.some(Boolean)) continue;
-    const [full = '', nick = '', team = '', com = ''] = cols;
+    const [full = '', nick = '', team = '', com = '', mail = ''] = cols;
     if (/^(ชื่อ|name|full)/i.test(full) && /(เล่น|nick)/i.test(nick)) continue; // แถวหัวตาราง
     const key = nameKey(`${full}|${nick}|${team}`);
     if (seen.has(key)) continue;
     seen.add(key);
-    out.push({ full, nick, team, committee: YES.test(com) });
+    const email = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail) ? mail.toLowerCase() : undefined;
+    out.push(email ? { full, nick, team, committee: YES.test(com), email } : { full, nick, team, committee: YES.test(com) });
   }
   return out.slice(0, 1000);
 }

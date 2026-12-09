@@ -171,7 +171,7 @@ function RosterAdmin({ roster, run }: { roster: Person[]; run: Run }) {
       {committee.length > 0 && <p className="small mt-2 mb-0">กรรมการ: {committee.map((p) => displayName(p)).join(' · ')}</p>}
       {openBox && (
         <div className="mt-3">
-          <label htmlFor="roster" className="form-label small fw-bold">วางจาก Excel / Google Sheet: <u>ชื่อ-สกุล · ชื่อเล่น · แผนก · กรรมการ</u> (แถวละคน คอลัมน์กรรมการใส่ ✓ หรือ Y)</label>
+          <label htmlFor="roster" className="form-label small fw-bold">วางจาก Excel / Google Sheet: <u>ชื่อ-สกุล · ชื่อเล่น · แผนก · กรรมการ · อีเมล</u> (แถวละคน คอลัมน์กรรมการใส่ ✓ หรือ Y · อีเมลไม่บังคับ ใส่ไว้เพื่อจับคู่กับบัญชี Slack)</label>
           <textarea id="roster" className="form-control mb-2" rows={6} placeholder={'ธนพล ใจดี\tเบนซ์\tGM\tY\nปิยะพร แสงทอง\tป๊อป\tMarketing'} value={text} onChange={(e) => setText(e.target.value)} />
           <div className="d-flex flex-wrap gap-2">
             <button type="button" className="btn btn-pop" disabled={!text.trim()} onClick={() => void run(eventApi.setRoster(text)).then((r) => r.ok && (setText(''), setOpenBox(false)))}>
