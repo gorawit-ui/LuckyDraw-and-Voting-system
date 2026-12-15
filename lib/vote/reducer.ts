@@ -26,11 +26,16 @@ export function voteHydrate(s: VoteState, deps: Deps) {
     s.partyId = ev.id;
   }
   s.users = (ev?.attendees ?? []).map((a) => ({
-    id: userIdOf(a), name: a.nick || a.full, dept: a.team, isManager: a.committee, isHost: false,
+    id: userIdOf(a), name: a.nick || a.full, dept: a.team, isManager: a.committee, isHost: false, ...(a.photo ? { photo: a.photo } : {}),
   }));
   s.people = [...(ev?.roster ?? []).map(({ email: _e, ...p }) => p),
     ...(ev?.attendees ?? []).filter((a) => !a.personId).map((a) => ({ id: a.id, full: a.full, nick: a.nick, team: a.team, committee: a.committee }))];
   syncWalkers(s, ev?.attendees ?? []);
+  const photo = new Map(s.users.filter((u) => u.photo).map((u) => [u.id, u.photo!]));
+  for (const e of s.events) for (const c of e.contestants) {
+    const ph = (c.members ?? []).map((m) => photo.get(m)).filter((x): x is string => !!x);
+    if (ph.length) c.photos = ph; else delete c.photos;
+  }
 }
 
 /** ติ๊ก "ลงประกวด Fashion Walk" ตอนลงทะเบียน = ผู้ประกวดเดี่ยวที่อนุมัติแล้ว (รหัสคงที่ cw_<คน> ทุกเครื่องได้ค่าเดียวกัน)
@@ -38,18 +43,19 @@ export function voteHydrate(s: VoteState, deps: Deps) {
 function syncWalkers(s: VoteState, attendees: NonNullable<Deps['event']>['attendees']) {
   const e = active(s);
   if (!e || e.status !== 'registration') return;
-  const walkers = attendees.filter((a) => a.walk);
-  const ids = new Set(walkers.map(userIdOf));
-  e.contestants = e.contestants.filter((c) => c.src !== 'walk' || (!!c.slackId && ids.has(c.slackId)));
-  for (const a of walkers) {
+  e.contestants = e.contestants.filter((c) => c.src !== 'walk');
+  for (const a of attendees.filter((x) => x.walk)) {
     const id = userIdOf(a);
-    if (e.contestants.some((c) => c.slackId === id && c.kind !== 'team')) continue;
-    e.contestants.push({ id: `cw_${id}`, name: a.nick || a.full, team: a.team, title: '', photo: null, emoji: '👑', hue: hueOf(id),
-      status: 'approved', slackId: id, kind: 'solo', members: [id], src: 'walk', createdAt: a.at });
+    if (e.contestants.some((c) => c.slackId === id)) continue;
+    const members = [...new Set([id, ...(a.walkTeam ?? []).filter((m) => s.people.some((p) => p.id === m))])];
+    const team = members.length > 1;
+    e.contestants.push({ id: `cw_${id}`, name: team ? nameOf(s, members) : a.nick || a.full, team: team ? teamOf(s, members) : a.team, title: '', photo: null,
+      emoji: team ? '👯' : '👑', hue: hueOf(id), status: 'approved', slackId: id, kind: team ? 'team' : 'solo', members, src: 'walk', createdAt: a.at });
   }
 }
 const hueOf = (id: string) => [...id].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 360, 7);
-export const votePersist = (s: VoteState): VoteState => ({ ...s, users: [], people: [] });
+export const votePersist = (s: VoteState): VoteState => ({ ...s, users: [], people: [],
+  events: s.events.map((e) => ({ ...e, contestants: e.contestants.map(({ photos: _p, ...c }) => c) })) });
 
 /** สมาชิกที่ส่งมา → เฉพาะรหัสที่มีในรายชื่อ ไม่ซ้ำ (สูงสุด 30 คน) */
 const membersOf = (s: VoteState, x: unknown, first?: string | null) => {
@@ -76,10 +82,12 @@ export const voteActions: Record<string, Action> = {
     const me = ctx.me;
     if (!me || !s.users.some((u) => u.id === me)) return fail('ลงทะเบียนเข้างานก่อนนะ');
     if (e.status !== 'registration' || e.regClosed) return fail('ปิดรับสมัครแล้ว');
-    if (e.contestants.some((c) => c.slackId === me)) return fail('คุณสมัครไว้แล้ว');
+    if (e.contestants.some((c) => c.slackId === me || c.members?.includes(me))) return fail('คุณสมัครไว้แล้ว (หรืออยู่ในทีมประกวดแล้ว)');
     const kind = i.kind === 'team' ? 'team' : 'solo';
     const members = kind === 'team' ? membersOf(s, i.members, me) : membersOf(s, [], me);
     if (!members.length) return fail('ไม่พบชื่อคุณในรายชื่อ — แจ้ง host');
+    const busy = members.find((m) => e.contestants.some((c) => c.members?.includes(m)));
+    if (busy) return fail(`${nameOf(s, [busy])} ลงประกวดกับทีมอื่นไว้แล้ว — เลือกคนอื่น`);
     if (kind === 'team' && members.length < 2) return fail('เพิ่มเพื่อนในทีมอย่างน้อย 1 คน');
     e.contestants.push({
       id: uid('c_'), name: nameOf(s, members), team: teamOf(s, members), title: '', kind, members,
@@ -172,18 +180,31 @@ export const voteActions: Record<string, Action> = {
   }),
   /** demo only: สุ่มโหวตแทนคนที่ยังไม่โหวต */
   simulate: hostOnly((s, e, _a, ctx) => {
-    if (!isOpen(e, ctx.now)) return fail('ต้องเปิดโหวตก่อน');
+    if (!isOpen(e, ctx.now)) return fail('ต้องเปิดโหวตก่อน (กด "เปิดโหวต" แล้วจึงจำลอง)');
     const r0 = currentRunoff(e);
     const cs = r0 ? approved(e).filter((c) => r0.ids.includes(c.id)) : approved(e);
+    if (!cs.length) return fail('ยังไม่มีผู้ประกวด');
     const bias = cs.map(() => 0.5 + Math.random() * 2);
+    const pickOne = () => {
+      let x = Math.random() * bias.reduce((a, b) => a + b, 0);
+      for (let i = 0; i < cs.length; i++) { x -= bias[i]; if (x <= 0) return cs[i]; }
+      return cs[cs.length - 1];
+    };
+    const bucket = r0?.votes ?? e.votes;
     let n = 0;
     for (const u of s.users) {
       if (u.id === ctx.me || Math.random() < 0.15) continue;
-      let x = Math.random() * bias.reduce((a, b) => a + b, 0), pick = cs[cs.length - 1];
-      for (let i = 0; i < cs.length; i++) { x -= bias[i]; if (x <= 0) { pick = cs[i]; break; } }
-      let r = castVote(s, e, u.id, pick.id, ctx.now);
-      if (!r.ok && r.error === 'own-team') r = castVote(s, e, u.id, cs.find((c) => castVote(s, e, u.id, c.id, ctx.now).ok)?.id ?? '', ctx.now);
-      if (r.ok) { (r0?.votes ?? e.votes).push(r.vote); n++; }
+      const first = pickOne();
+      const r = [first, ...cs].map((c) => castVote(s, e, u.id, c.id, ctx.now)).find((x) => x.ok);
+      if (r?.ok) { bucket.push(r.vote); n++; }
+    }
+    // ห้องที่ยังไม่มีคนลงทะเบียน (หรือมีน้อย) → เติม "ผู้โหวตสมมติ" ให้เห็นผลบนกระดานคะแนน (ไม่เข้ารายชื่อพนักงาน)
+    const want = Math.max(0, 20 - n);
+    for (let i = 1; i <= want; i++) {
+      const voterId = `demo_${i}`;
+      if (bucket.some((v) => v.voterId === voterId)) continue;
+      bucket.push({ voterId, contestantId: pickOne().id, weight: i % 7 === 0 && !r0 ? 10 : 1, at: ctx.now });
+      n++;
     }
     return ok(`จำลองโหวต ${n} คน`);
   }),

@@ -55,8 +55,8 @@ export const eventApi = {
     return r;
   },
   hostSetWalk: (id: string, on: boolean) => withHost(call('hostSetWalk', id, on)),
-  async checkIn(personId: string | null, typed: string, lucky: number, walk = false): Promise<Result> {
-    const r = await call('checkIn', personId, typed, lucky, walk);
+  async checkIn(personId: string | null, typed: string, lucky: number, walk = false, team: string[] = []): Promise<Result> {
+    const r = await call('checkIn', personId, typed, lucky, walk, team);
     if (r.ok && r.data?.attendeeId) meSession.set({ eventId: r.data.eventId, attendeeId: r.data.attendeeId });
     return r;
   },

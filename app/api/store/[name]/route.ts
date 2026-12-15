@@ -73,7 +73,7 @@ export async function POST(req: Request, { params }: Params) {
   const action = body?.action ?? '';
   // ตัวตน Slack มาจากคุกกี้ที่เซ็นไว้เท่านั้น — ทับค่าที่เครื่องลูกส่งมา (กันสวมรอย)
   const user = userOf(req);
-  const rawCtx = { ...(body?.ctx ?? {}), auth: user ? { sub: user.sub, email: user.email, name: user.name } : null, authRequired: authEnabled() };
+  const rawCtx = { ...(body?.ctx ?? {}), auth: user ? { sub: user.sub, email: user.email, name: user.name, picture: user.picture } : null, authRequired: authEnabled() };
 
   try {
     for (let attempt = 0; attempt < 15; attempt++) {

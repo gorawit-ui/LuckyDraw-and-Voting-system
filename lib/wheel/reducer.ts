@@ -5,9 +5,9 @@
 import type { EventState } from '@/lib/event/types';
 import type { Deps } from '@/lib/shared/registry';
 import { fail, ok, type Out } from '@/lib/shared/result';
-import { DEFAULT_GIFTS, DEFAULT_NAMES } from './defaults';
+import { DEFAULT_GIFTS_BIG, DEFAULT_GIFTS_SMALL, DEFAULT_NAMES } from './defaults';
 import { SPIN_LEAD, SPIN_MS, wheelPool } from './logic';
-import type { Spin, WheelState } from './types';
+import type { GiftSize, Spin, WheelState } from './types';
 
 export type WheelCtx = { now: number; isHost: boolean; event: EventState };
 type Action = (s: WheelState, args: unknown[], ctx: WheelCtx) => Out | Promise<Out>;
@@ -20,10 +20,10 @@ const rnd = (n: number) => {
 const uid = (p: string) => p + rnd(36 ** 6).toString(36).padStart(6, '0');
 const str = (x: unknown) => (typeof x === 'string' ? x : '');
 const lines = (x: unknown) => str(x).split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 300);
-const giftsOf = (names: string[]) => names.map((name) => ({ id: uid('g_'), name: name.slice(0, 80), winnerId: null }));
+const giftsOf = (names: string[], size: GiftSize) => names.map((name) => ({ id: uid('g_'), name: name.slice(0, 80), winnerId: null, size }));
 
 export const wheelSeed = (): WheelState => ({
-  v: 2, eventId: '', gifts: giftsOf(DEFAULT_GIFTS), selected: null, manualNames: DEFAULT_NAMES, skipped: [], wins: [], spin: null,
+  v: 2, eventId: '', gifts: [...giftsOf(DEFAULT_GIFTS_BIG, 'big'), ...giftsOf(DEFAULT_GIFTS_SMALL, 'small')], selected: null, manualNames: DEFAULT_NAMES, skipped: [], wins: [], spin: null,
 });
 
 /** เริ่มงานใหม่ (รหัสงานเปลี่ยน) → ล้างผลและคืนของทุกชิ้น รายการของรางวัลยังอยู่ */
@@ -99,14 +99,15 @@ export const wheelActions: Record<string, Action> = {
   }),
 
   // ----- ตั้งค่า -----
-  /** แทนรายการของรางวัล — ของที่มีคนได้แล้วเก็บไว้ (ชื่อเดิม) */
-  setGifts: hostOnly((s, [text], ctx) => {
+  /** แทนรายการของรางวัลที่ยังเหลือ แยกชิ้นใหญ่ [bigText] / ชิ้นเล็ก [smallText] — ของที่มีคนได้แล้วเก็บไว้ (ชื่อเดิม) */
+  setGifts: hostOnly((s, [bigText, smallText], ctx) => {
     if (spinning(s, ctx.now)) return fail('รอวงล้อหยุดก่อน');
-    const names = lines(text);
-    if (!names.length) return fail('ใส่ของรางวัลอย่างน้อย 1 ชิ้น');
-    s.gifts = [...s.gifts.filter((g) => g.winnerId), ...giftsOf(names)];
+    const big = lines(bigText), small = lines(smallText);
+    if (!big.length && !small.length) return fail('ใส่ของรางวัลอย่างน้อย 1 ชิ้น');
+    const kept = s.gifts.filter((g) => g.winnerId);
+    s.gifts = [...kept, ...giftsOf(big, 'big'), ...giftsOf(small, 'small')];
     s.selected = null;
-    return ok(`บันทึกของรางวัล ${names.length} ชิ้น (ที่มีคนได้แล้วเก็บไว้ ${s.gifts.length - names.length} ชิ้น)`);
+    return ok(`บันทึกของรางวัล ชิ้นใหญ่ ${big.length} · ชิ้นเล็ก ${small.length} (ที่มีคนได้แล้วเก็บไว้ ${kept.length} ชิ้น)`);
   }),
   setManualNames: hostOnly((s, [text]) => { s.manualNames = lines(text); return ok('บันทึกรายชื่อสำรองแล้ว'); }),
   /** host เพิ่ม/แก้ชื่อบนวงล้อเอง (ไม่ซ้ำ) — คนที่ได้ของไปแล้วยังอยู่ในผล */

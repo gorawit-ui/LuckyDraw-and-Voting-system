@@ -3,7 +3,9 @@
  * host เลือกของขวัญบน iPad ก่อน → กดหมุน → วงชื่อ (คนที่ลงทะเบียน) หยุดที่ใคร คนนั้นได้ของชิ้นนั้น (ฟีดแบ็ก 2026-12-08)
  * server เป็นคนสุ่มชื่อ → iPad และจอโปรเจกเตอร์หยุดที่คนเดียวกันพร้อมกัน
  */
-export type Gift = { id: string; name: string; winnerId: string | null };
+/** size: ชิ้นใหญ่/ชิ้นเล็ก (host ตั้งในหลังบ้าน) — ข้อมูลเก่าที่ไม่มี size นับเป็นชิ้นเล็ก */
+export type GiftSize = 'big' | 'small';
+export type Gift = { id: string; name: string; winnerId: string | null; size?: GiftSize };
 
 /** ผลหนึ่งรายการ (บันทึกทันทีที่ได้ของ — เน็ตหลุดก็ไม่หาย) */
 export type Win = {

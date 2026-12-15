@@ -11,7 +11,7 @@ import { burst, playTick } from '@/lib/fx';
 import type { Result } from '@/lib/shared/result';
 import { MASCOT } from '@/lib/site';
 import { useNow, useToast } from '@/lib/vote/hooks';
-import { giftsLeft, selectedGift, SPIN_MS, wheelPhase, wheelPool } from '@/lib/wheel/logic';
+import { giftsBySize, giftsLeft, selectedGift, SPIN_MS, wheelPhase, wheelPool } from '@/lib/wheel/logic';
 import { useWheel, wheelApi } from '@/lib/wheel/store';
 import type { WheelState } from '@/lib/wheel/types';
 
@@ -56,6 +56,13 @@ function Inner() {
     else if (phase === 'done') await confirmWin();
     setBusy(false);
   }, [state, phase, busy, chosen, run, confirmWin]);
+
+  /** แตะที่วงล้อ = หมุน (เฉพาะตอนพร้อม) · ยังไม่เลือกของ = บอกให้เลือกก่อน */
+  const tapWheel = useCallback(() => {
+    if (!state || busy || phase !== 'idle') return;
+    if (!chosen) return show('เลือกของขวัญก่อน แล้วแตะวงล้อเพื่อหมุน');
+    void primary();
+  }, [state, busy, phase, chosen, primary, show]);
 
   // รีโมตพรีเซนต์ / คีย์บอร์ด: Space · Enter · → · PageDown = ปุ่มหลัก
   useEffect(() => {
@@ -127,9 +134,10 @@ function Inner() {
               <h2 className="h4 mb-0"><i className="bi bi-person-fill me-2" />2 · หมุนหาผู้โชคดี</h2>
               <span className="chip-pop">ลุ้น {pool.length} คน</span>
             </div>
-            <SyncWheel label="วงล้อผู้โชคดี" sound={sound} idleItems={pool.map((x) => x.label)}
+            <SyncWheel label="วงล้อผู้โชคดี" sound={sound} onTap={phase === 'idle' ? tapWheel : undefined} idleItems={pool.map((x) => x.label)}
               target={spin ? { id: spin.id, items: spin.pool.map((x) => x.label), index: spin.index, endAt: spin.startAt + SPIN_MS } : null}
               onLanded={() => { burst(170); setTimeout(() => burst(90), 420); }} />
+            {phase === 'idle' && <p className="text-center small fw-bold mt-2 mb-0"><i className="bi bi-hand-index-thumb me-1" />{chosen ? 'แตะที่วงล้อเพื่อหมุนได้เลย' : 'เลือกของขวัญแล้วแตะวงล้อเพื่อหมุน'}</p>}
             <div className="wheel-result" aria-live="polite">
               <div className="small fw-semibold opacity-75">ผู้โชคดี</div>
               <div className={`wheel-result-val ${phase === 'done' && win ? 'is-on' : ''}`}>{phase === 'done' && win ? win.name : '— — —'}</div>
@@ -211,23 +219,33 @@ function Results({ state, run, show }: { state: WheelState; run: (p: Promise<Res
 }
 
 function Settings({ state, usingEvent, run, disabled }: { state: WheelState; usingEvent: boolean; run: (p: Promise<Result>) => Promise<Result>; disabled: boolean }) {
-  const leftNames = giftsLeft(state).map((g) => g.name).join('\n');
-  const [gifts, setGifts] = useState(leftNames);
+  const by = giftsBySize(state.gifts);
+  const bigNames = by.big.map((g) => g.name).join('\n'), smallNames = by.small.map((g) => g.name).join('\n');
+  const [bigText, setBigText] = useState(bigNames);
+  const [smallText, setSmallText] = useState(smallNames);
   const [names, setNames] = useState((state.extraNames ?? []).join('\n'));
   const savedNames = (state.extraNames ?? []).join('\n');
   useEffect(() => setNames(savedNames), [savedNames]);
   const [ask, setAsk] = useState(false);
-  useEffect(() => setGifts(leftNames), [state.wins.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setBigText(bigNames); setSmallText(smallNames); }, [state.wins.length]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <details className="card-pop p-3 p-md-4 mb-5 wheel-settings">
       <summary className="h5 mb-0"><i className="bi bi-pencil-square me-2" />ตั้งค่า: ของรางวัล · เพิ่ม/แก้รายชื่อ</summary>
       <fieldset disabled={disabled} className="mt-3">
         <div className="row g-3">
           <div className="col-md-6">
-            <label htmlFor="in-gifts" className="form-label fw-bold">ของรางวัลที่ยังเหลือ บรรทัดละชิ้น ({gifts.split('\n').filter((x) => x.trim()).length})</label>
-            <textarea id="in-gifts" className="form-control mb-2" rows={9} value={gifts} onChange={(e) => setGifts(e.target.value)} />
-            <button type="button" className="btn btn-pop" onClick={() => void run(wheelApi.setGifts(gifts))}><i className="bi bi-save me-1" />บันทึกของรางวัล</button>
-            <div className="form-text">ของที่มีคนได้แล้วจะเก็บไว้ในผล ไม่หาย</div>
+            <div className="row g-2">
+              <div className="col-6">
+                <label htmlFor="in-gifts-big" className="form-label fw-bold"><i className="bi bi-box-seam-fill me-1" />ชิ้นใหญ่ ({bigText.split('\n').filter((x) => x.trim()).length})</label>
+                <textarea id="in-gifts-big" className="form-control mb-2" rows={9} value={bigText} onChange={(e) => setBigText(e.target.value)} placeholder="บรรทัดละชิ้น" />
+              </div>
+              <div className="col-6">
+                <label htmlFor="in-gifts-small" className="form-label fw-bold"><i className="bi bi-gift-fill me-1" />ชิ้นเล็ก ({smallText.split('\n').filter((x) => x.trim()).length})</label>
+                <textarea id="in-gifts-small" className="form-control mb-2" rows={9} value={smallText} onChange={(e) => setSmallText(e.target.value)} placeholder="บรรทัดละชิ้น" />
+              </div>
+            </div>
+            <button type="button" className="btn btn-pop" onClick={() => void run(wheelApi.setGifts(bigText, smallText))}><i className="bi bi-save me-1" />บันทึกของรางวัล</button>
+            <div className="form-text">พิมพ์ของที่ยังเหลือ บรรทัดละชิ้น แยกช่องชิ้นใหญ่/ชิ้นเล็ก · ของที่มีคนได้แล้วจะเก็บไว้ในผล ไม่หาย</div>
           </div>
           <div className="col-md-6">
             <label htmlFor="in-names" className="form-label fw-bold">เพิ่มชื่อเอง บรรทัดละคน ({names.split('\n').filter((x) => x.trim()).length})</label>

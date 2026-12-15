@@ -44,6 +44,11 @@ export default function VoteApp() {
         </div>
         <UserChip user={user} />
       </header>
+      {!isHost && (
+        <div className="mb-3">
+          <Link href="/lucky/gacha" className="btn btn-pop btn-pop-cream"><i className="bi bi-house-heart-fill me-1" />กลับหน้าแรก (ตู้กาชา)</Link>
+        </div>
+      )}
       {isHost && (
         <div className="d-flex gap-2 mb-3">
           <Link href="/vote/admin" className="btn btn-sm btn-pop"><i className="bi bi-sliders me-1" />หลังบ้าน Host</Link>
@@ -278,6 +283,7 @@ function ContestantGrid({ state, list, selected, onSelect, blocked }: {
             <ContestantArt c={c} />
             <div className="p-2">
               <div className="fw-bold text-truncate">{c.kind === 'team' ? '' : '👑 '}{c.name}</div>
+              {c.kind === 'team' && <div className="small fw-semibold">{memberList(state, c).map((p) => p.nick || p.full).join(' · ')}</div>}
               <div className="small text-truncate">{c.kind === 'team' ? `ทีม ${memberList(state, c).length} คน · ` : ''}{teamLabel(state, c)}</div>
               {why && <div className="c-blocked"><i className="bi bi-slash-circle me-1" />{why}</div>}
             </div>

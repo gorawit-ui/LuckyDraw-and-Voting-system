@@ -19,6 +19,11 @@ export function wheelPool(s: WheelState, ev: EventState | null | undefined) {
   return all.filter((p) => !won.has(p.who) && !skip.has(p.who));
 }
 export const giftsLeft = (s: WheelState) => s.gifts.filter((g) => !g.winnerId);
+/** แยกของที่เหลือเป็นชิ้นใหญ่/ชิ้นเล็ก (ไม่มี size = ชิ้นเล็ก) */
+export const giftsBySize = <G extends { winnerId: string | null; size?: 'big' | 'small' }>(gs: G[]) => ({
+  big: gs.filter((g) => !g.winnerId && g.size === 'big'),
+  small: gs.filter((g) => !g.winnerId && g.size !== 'big'),
+});
 
 export const selectedGift = (s: WheelState) => s.gifts.find((g) => g.id === s.selected && !g.winnerId) ?? null;
 

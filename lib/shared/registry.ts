@@ -33,7 +33,7 @@ const hostOf = (raw: Record<string, unknown>): HostAuth => {
 const isHost = (raw: Record<string, unknown>, deps: Deps) => !!deps.event && isHostOf(deps.event, hostOf(raw));
 const slackOf = (raw: Record<string, unknown>): SlackUser | null => {
   const a = obj(raw.auth);
-  return a && typeof a.sub === 'string' && typeof a.email === 'string' ? { sub: a.sub, email: a.email, name: typeof a.name === 'string' ? a.name : '' } : null;
+  return a && typeof a.sub === 'string' && typeof a.email === 'string' ? { sub: a.sub, email: a.email, name: typeof a.name === 'string' ? a.name : '', picture: typeof a.picture === 'string' ? a.picture : '' } : null;
 };
 const meOf = (raw: Record<string, unknown>) => (typeof raw.me === 'string' ? raw.me : null);
 

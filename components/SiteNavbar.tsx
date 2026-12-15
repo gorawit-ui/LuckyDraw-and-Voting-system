@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { Fragment } from 'react';
 import { usePathname } from 'next/navigation';
+import { useEvent } from '@/lib/event/store';
 import { checkinLinks, hostLinks, site, zones, type ZoneLink } from '@/lib/site';
 
 const HEAD = { guest: 'ผู้ร่วมงาน (มือถือ)', stage: 'จอเวที (ทีวี/โปรเจกเตอร์)' } as const;
@@ -11,6 +12,9 @@ const Item = ({ l }: { l: ZoneLink }) => (
 
 export default function SiteNavbar() {
   const path = usePathname();
+  // พนักงานทั่วไปเห็นเฉพาะเมนูที่ใช้จริง (มือถือผู้ร่วมงาน) · จอเวที + หลังบ้านเห็นเฉพาะ host
+  const { isHost } = useEvent();
+  const groups = isHost ? (['guest', 'stage'] as const) : (['guest'] as const);
   return (
     <nav className="navbar navbar-expand-lg navbar-pop sticky-top" data-bs-theme="dark">
       <div className="container">
@@ -36,10 +40,10 @@ export default function SiteNavbar() {
                   <span className="me-1">{z.emoji}</span>{z.title}
                 </a>
                 <ul className="dropdown-menu dropdown-menu-end">
-                  {(['guest', 'stage'] as const).map((g, i) => (
+                  {groups.map((g, i) => (
                     <Fragment key={g}>
                       {i > 0 && <li><hr className="dropdown-divider" /></li>}
-                      <li><h6 className="dropdown-header">{HEAD[g]}</h6></li>
+                      <li><h6 className="dropdown-header">{isHost ? HEAD[g] : 'เมนูผู้ร่วมงาน'}</h6></li>
                       {z.links.filter((l) => l.group === g).map((l) => <Item key={l.href} l={l} />)}
                     </Fragment>
                   ))}
@@ -47,7 +51,7 @@ export default function SiteNavbar() {
               </li>
             ))}
             {/* หลังบ้าน host ทุกเกมรวมไว้เมนูเดียว (ฟีดแบ็ก 2026-12-08) */}
-            <li className="nav-item dropdown">
+            {isHost && <li className="nav-item dropdown">
               <a href="#" className={`nav-link dropdown-toggle ${hostLinks.some((l) => path === l.href) ? 'active' : ''}`}
                 role="button" data-bs-toggle="dropdown" aria-expanded="false">
                 <i className="bi bi-shield-lock-fill me-1" />หลังบ้าน host
@@ -56,7 +60,7 @@ export default function SiteNavbar() {
                 <li><h6 className="dropdown-header">ใช้ PIN ของงานเดียวกันทุกหน้า</h6></li>
                 {hostLinks.map((l, i) => <Item key={l.href} l={{ ...l, label: `${i + 1}. ${l.label}` }} />)}
               </ul>
-            </li>
+            </li>}
           </ul>
         </div>
       </div>

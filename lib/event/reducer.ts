@@ -9,7 +9,7 @@ import { SAMPLE_ROSTER } from './sample-roster';
 import type { Attendee, EventState } from './types';
 
 export type HostAuth = { eventId: string; pin: string } | null;
-export type SlackUser = { sub: string; email: string; name: string };
+export type SlackUser = { sub: string; email: string; name: string; picture?: string };
 export type EventCtx = { now: number; host?: HostAuth; /** บัญชี Slack ที่ login (server อ่านจากคุกกี้เอง) */ auth?: SlackUser | null; /** เปิดใช้ Slack login = ลงทะเบียนเองต้อง login ก่อน */ authRequired?: boolean };
 type Action = (s: EventState, args: unknown[], ctx: EventCtx) => Out | Promise<Out>;
 
@@ -32,6 +32,11 @@ const str = (x: unknown) => (typeof x === 'string' ? x : '');
 const luckyError = (s: EventState, n: unknown, except?: string) =>
   !isLucky(n) ? `Lucky Number ต้องเป็นเลข ${LUCKY_MIN}–${LUCKY_MAX}`
     : s.attendees.some((m) => m.lucky === n && m.id !== except) ? `เลข ${n} มีคนใช้แล้ว — เช็กเลขบนการ์ดอีกครั้ง ถ้าถูกแล้วแจ้ง host` : null;
+/** คนในรายชื่อที่ลงประกวดไว้แล้ว (เดี่ยวหรืออยู่ในทีมใคร) → ชื่อเจ้าของใบสมัคร · ไม่มี = null */
+const walkClash = (s: EventState, personId: string): string | null => {
+  const o = s.attendees.find((x) => x.walk && (x.personId === personId || x.walkTeam?.includes(personId)));
+  return o ? displayName(o) : null;
+};
 export const MOVE_MS = 10 * 60 * 1000;
 
 /** สร้างคนลงทะเบียนจาก (personId ในรายชื่อ) หรือ (ชื่อที่พิมพ์เอง: ไม่มีรายชื่อ / host ลงแทน) */
@@ -46,13 +51,13 @@ function makeAttendee(s: EventState, personId: unknown, typed: unknown, lucky: u
     // รายชื่อมีอีเมล → ต้องตรงกับบัญชี Slack ที่ login (กันเลือกชื่อคนอื่น) · ไม่มีอีเมล → เลือกชื่อตัวเองได้
     if (by === 'self' && auth && p.email && p.email !== auth.email) return `${displayName(p)} ไม่ใช่บัญชี Slack ของคุณ — เลือกชื่อตัวเอง`;
     // กรรมการ (+10) ดูจากคอลัมน์กรรมการในรายชื่อหลังบ้าน (ตัดรหัสกรรมการออกแล้ว — เว็บจริงยืนยันตัวด้วย Slack)
-    return { id: uid(), personId: p.id, nick: p.nick, full: p.full, team: p.team, committee: p.committee, lucky: lucky as number, by, at: now, ...(by === 'self' && auth ? { slackId: auth.sub } : {}) };
+    return { id: uid(), personId: p.id, nick: p.nick, full: p.full, team: p.team, committee: p.committee, lucky: lucky as number, by, at: now, ...(by === 'self' && auth ? { slackId: auth.sub, ...(auth.picture?.startsWith('https://') ? { photo: auth.picture } : {}) } : {}) };
   }
   if (by === 'self' && s.roster.length) return 'เลือกชื่อจากรายการค้นหา — ไม่เจอชื่อแจ้ง host ที่โต๊ะลงทะเบียน';
   const nick = cleanName(str(typed));
   if (!nick) return 'ใส่ชื่อก่อน';
   if (nameTaken(s, nick)) return `มี "${nick}" ลงทะเบียนแล้ว — ใส่ทีมต่อท้าย เช่น ${nick} (Sales)`;
-  return { id: uid(), personId: null, nick, full: '', team: '', committee: false, lucky: lucky as number, by, at: now, ...(by === 'self' && auth ? { slackId: auth.sub } : {}) };
+  return { id: uid(), personId: null, nick, full: '', team: '', committee: false, lucky: lucky as number, by, at: now, ...(by === 'self' && auth ? { slackId: auth.sub, ...(auth.picture?.startsWith('https://') ? { photo: auth.picture } : {}) } : {}) };
 }
 
 export const eventActions: Record<string, Action> = {
@@ -82,14 +87,27 @@ export const eventActions: Record<string, Action> = {
   clearRoster: hostOnly((s) => { s.roster = []; return ok('ล้างรายชื่อแล้ว — ผู้ลงทะเบียนจะพิมพ์ชื่อเอง'); }),
 
   // ----- ลงทะเบียน -----
-  checkIn(s, [personId, typed, lucky, walk], ctx) {
+  checkIn(s, [personId, typed, lucky, walk, team], ctx) {
     if (ctx.authRequired && !ctx.auth) return fail('ต้อง Sign in with Slack ก่อนลงทะเบียน');
     // บัญชี Slack นี้ลงทะเบียนไปแล้ว (เช่น เปลี่ยนเครื่อง) → เป็นคนเดิม ไม่สร้างซ้ำ
     const had = ctx.auth && s.attendees.find((m) => m.slackId === ctx.auth!.sub);
     if (had) return ok('คุณลงทะเบียนไว้แล้ว', { eventId: s.id, attendeeId: had.id });
     const a = makeAttendee(s, personId, typed, lucky, 'self', ctx.now, ctx.auth);
     if (typeof a === 'string') return fail(a);
-    if (walk === true) a.walk = true;
+    if (walk === true) {
+      const mates = [...new Set(Array.isArray(team) ? team.filter((x): x is string => typeof x === 'string') : [])].filter((x) => x !== a.personId);
+      if (mates.length > 3) return fail('ทีมประกวดมีได้ 2–4 คน (รวมคุณ)');
+      for (const id of mates) {
+        const p = s.roster.find((x) => x.id === id);
+        if (!p) return fail('ไม่พบชื่อเพื่อนร่วมทีมในรายชื่อ — เลือกใหม่');
+        const clash = walkClash(s, id);
+        if (clash) return fail(`${displayName(p)} ลงประกวดกับ ${clash} ไว้แล้ว — เลือกคนอื่น`);
+      }
+      const me = a.personId ? walkClash(s, a.personId) : null;
+      if (me) return fail(`คุณอยู่ในทีมประกวดของ ${me} แล้ว`);
+      a.walk = true;
+      if (mates.length) a.walkTeam = mates;
+    }
     s.attendees.push(a);
     return ok('ลงทะเบียนแล้ว!', { eventId: s.id, attendeeId: a.id });
   },
@@ -130,7 +148,9 @@ export const eventActions: Record<string, Action> = {
   hostSetWalk: hostOnly((s, [id, on]) => {
     const a = s.attendees.find((x) => x.id === id || (!!x.personId && x.personId === id));
     if (!a) return fail('ไม่พบรายชื่อนี้ (ต้องลงทะเบียนเข้างานก่อน)');
+    if (on === true && a.personId) { const c = walkClash(s, a.personId); if (c && !(a.walk)) return fail(`${displayName(a)} อยู่ในใบสมัครของ ${c} แล้ว`); }
     a.walk = on === true;
+    if (!a.walk) delete a.walkTeam;
     return ok(on === true ? `👑 ${displayName(a)} ลงประกวด Fashion Walk แล้ว` : `ยกเลิกการประกวดของ ${displayName(a)} แล้ว`);
   }),
   /** ย้ายเครื่อง: host ออกรหัส 6 หลัก (QR) → เครื่องใหม่ใส่รหัส → เป็นคนเดิมทันที ไม่ต้องลงทะเบียนใหม่ */

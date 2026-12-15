@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import ZoneChips from '@/components/ZoneChips';
 import { MASCOT, STICKER, site, zones } from '@/lib/site';
 
 const steps = [
@@ -71,13 +72,7 @@ export default function Home() {
                     <i className="bi bi-arrow-right-circle-fill fs-3" />
                   </div>
                 </Link>
-                <div className="d-flex flex-wrap gap-2 mt-3">
-                  {z.links.map((l) => (
-                    <Link key={l.href} href={l.href} className="chip-pop text-decoration-none text-reset">
-                      <i className={`bi ${l.icon}`} />{l.label}
-                    </Link>
-                  ))}
-                </div>
+                <ZoneChips links={z.links} />
               </div>
             </div>
           ))}

@@ -19,8 +19,9 @@ function Pointer() {
  * วงล้อที่หมุนตามคำสั่งจาก server — iPad และจอเวทีหยุดที่ช่องเดียวกัน ณ เวลาเดียวกัน (endAt ตามนาฬิกา server)
  * idleItems = ช่องตอนว่าง · target = หมุนไปหยุดที่ index ภายใน endAt · free = หมุนค้างรอคำสั่ง (โหมดสุ่มของ)
  */
-export default function SyncWheel({ idleItems, target, free = false, sound = true, label, onLanded }: {
+export default function SyncWheel({ idleItems, target, free = false, sound = true, label, onLanded, onTap }: {
   idleItems: string[]; target: WheelTarget | null; free?: boolean; sound?: boolean; label: string; onLanded?: () => void;
+  /** แตะ/คลิกที่วงล้อ = สั่งหมุน (หน้า host) */ onTap?: () => void;
 }) {
   const cv = useRef<HTMLCanvasElement>(null);
   const eng = useRef<WheelEngine | null>(null);
@@ -69,9 +70,10 @@ export default function SyncWheel({ idleItems, target, free = false, sound = tru
   useEffect(() => { if (!tid) busy.current = null; }, [tid]);
 
   return (
-    <div className="wheel-wrap">
+    <div className={`wheel-wrap ${onTap ? 'is-tappable' : ''}`} onClick={onTap}
+      {...(onTap ? { role: 'button', tabIndex: 0, 'aria-label': `${label} — แตะเพื่อหมุน`, onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); onTap(); } } } : {})}>
       <Pointer />
-      <canvas ref={cv} className="wheel-canvas" role="img" aria-label={label} />
+      <canvas ref={cv} className="wheel-canvas" role={onTap ? undefined : 'img'} aria-label={onTap ? undefined : label} />
     </div>
   );
 }

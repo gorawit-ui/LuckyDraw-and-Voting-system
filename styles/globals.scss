@@ -216,6 +216,12 @@ img.hero-floaty { height: auto; filter: drop-shadow(3px 4px 0 rgba($ink, .5)); }
   position: relative; aspect-ratio: 4 / 5; display: grid; place-items: center; overflow: hidden;
   border-bottom: 2px solid $ink; font-size: clamp(2.5rem, 9vw, 4rem);
   img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .c-collage { position: absolute; inset: 0; display: grid; gap: 2px; background: $ink;
+    img { position: static; min-width: 0; min-height: 0; }
+    &.n2 { grid-template-columns: 1fr 1fr; }
+    &.n3 { grid-template: 1fr 1fr / 1fr 1fr; img:first-child { grid-row: 1 / 3; } }
+    &.n4 { grid-template: 1fr 1fr / 1fr 1fr; }
+    .c-more { position: absolute; right: 4px; bottom: 4px; padding: 0 .4rem; font-size: .7rem; background: $mustard; color: $ink; border: 2px solid $ink; border-radius: 999px; } }
   &.c-art-xs { width: 44px; flex: 0 0 44px; font-size: 1.4rem; border: 2px solid $ink; border-radius: .5rem; }
   &.c-art-sm { width: 96px; flex: 0 0 96px; font-size: 2.4rem; border: 2px solid $ink; border-radius: .75rem; }
   &.c-art-md { width: min(220px, 60vw); font-size: 4rem; border: $outline-w solid $ink; border-radius: 1rem; }
@@ -343,6 +349,18 @@ body:has(.stage-root) .navbar-pop { display: none; }
   &:hover, &:focus-visible { background: $cream; color: $ink; border-color: $ink; }
   &.is-fn { font-size: 1.1rem; background: $cream; } }
 
+// ----- ช่องกรอกของพนักงาน (ลงทะเบียน/โหวต/กาชาปอง): ให้เด่น เห็นชัดว่าต้องพิมพ์ตรงนี้ -----
+.card-pop .input-group-lg, .card-pop > .form-control-lg, .card-pop #g-name {
+  border: 4px solid $ink; border-radius: 1rem; background: #fff; box-shadow: $pop-shadow-sm; overflow: hidden;
+  animation: field-nudge 2.4s ease-in-out 2;
+  .form-control, .input-group-text { border: 0; background: #fff; font-size: 1.35rem; font-weight: 700; min-height: 3.6rem; }
+  .input-group-text { color: $jalapeno; font-size: 1.5rem; }
+  .form-control::placeholder { color: rgba($ink, .45); font-weight: 600; }
+  &:focus-within { outline: 5px solid $mustard; outline-offset: 2px; transform: translateY(-1px); } }
+.card-pop #g-name { display: block; width: 100%; padding: .6rem 1rem; font-size: 1.35rem; font-weight: 700; min-height: 3.6rem; &:focus { outline: 5px solid $mustard; outline-offset: 2px; } }
+@keyframes field-nudge { 0%, 100% { box-shadow: $pop-shadow-sm; } 50% { box-shadow: 0 0 0 6px rgba($mustard, .7), $pop-shadow-sm; } }
+@media (prefers-reduced-motion: reduce) { .card-pop .input-group-lg, .card-pop #g-name { animation: none; } }
+
 // ----- เลือกชื่อจากรายชื่อพนักงาน -----
 .person-hits { max-height: 320px; overflow: auto; border: 3px solid $ink; border-radius: .9rem;
   .list-group-item { border-color: rgba($ink, .2); color: $ink; } }
@@ -428,6 +446,15 @@ body:has(.stage-root) .navbar-pop { display: none; }
   &:not(:disabled):hover { background: $mustard; transform: translateY(-2px); }
   &:not(:disabled):active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 $ink; } }
 .gift-card.is-selected { background: $mustard; box-shadow: 0 0 0 4px $chili, 3px 3px 0 4px $ink; i { color: $ink; } }
+// ของรางวัลแบ่งสองฝั่ง: ชิ้นใหญ่ (พื้นมัสตาร์ด) / ชิ้นเล็ก (พื้นครีม)
+.gift-groups { display: grid; gap: .9rem; &.is-big.is-two { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } }
+@media (max-width: 991px) { .gift-groups.is-big.is-two { grid-template-columns: 1fr; } }
+.gift-group { border: 3px solid $ink; border-radius: 1rem; padding: .6rem .7rem .7rem; background: rgba(#fff, .55);
+  &.is-big { background: rgba($mustard, .35); } &.is-small { background: rgba($cream, .6); }
+  .gift-grid { max-height: 38vh; } }
+.gift-group-head { font-family: var(--font-display); font-size: 1.05rem; font-weight: 900; margin: 0 0 .5rem; display: flex; align-items: center; gap: .3rem;
+  span { margin-left: auto; font-family: var(--font-body); font-size: .8rem; font-weight: 700; opacity: .75; } }
+.gift-group.is-big .gift-card { min-height: 112px; font-size: 1.05rem; }
 .gift-chosen { border: 3px dashed $ink; border-radius: 1rem; padding: .6rem .9rem; margin-bottom: .75rem; font-weight: 700; text-align: center;
   &.is-on { border-style: solid; background: $mustard; font-size: 1.15rem; } }
 .gift-grid.is-active .gift-card { animation: gift-wiggle 1.6s ease-in-out infinite; }
@@ -500,3 +527,6 @@ body:has(.stage-root) .navbar-pop { display: none; }
   &.is-on { border-style: solid; background: $mustard; box-shadow: $pop-shadow-sm; .walk-crown { filter: none; opacity: 1; transform: rotate(-12deg) scale(1.15); } } }
 .walk-badge { display: inline-block; margin-top: .25rem; padding: .1rem .6rem; background: $mustard; border: 2px solid $ink; border-radius: 999px; font-weight: 800; font-size: .85rem; }
 .not-arrived { background: #fff; }
+
+.wheel-wrap.is-tappable { cursor: pointer; -webkit-tap-highlight-color: transparent; border-radius: 50%; transition: transform .15s;
+  &:hover { transform: scale(1.012); } &:active { transform: scale(.985); } &:focus-visible { outline: 4px solid $mustard; outline-offset: 6px; } }

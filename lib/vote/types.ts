@@ -14,6 +14,7 @@ export type User = {
   name: string;
   dept: string;
   isManager: boolean; // กรรมการ (+10)
+  photo?: string; // รูปโปรไฟล์ Slack
   isHost: boolean; // ไม่ใช้แล้ว — host ยืนยันด้วย PIN ของงาน (คงไว้ให้ type เดิมใช้ได้)
 };
 
@@ -32,6 +33,8 @@ export type Contestant = {
   members?: string[];
   /** walk = มาจากการติ๊ก "ลงประกวด Fashion Walk" ตอนลงทะเบียน (สร้าง/ลบตามการติ๊ก) */
   src?: 'walk';
+  /** รูป Slack ของสมาชิก (คำนวณตอนอ่าน ไม่เก็บ) — เดี่ยว 1 รูป · ทีม 2–4 รูปรวมกรอบเดียว */
+  photos?: string[];
   createdAt: number;
 };
 
