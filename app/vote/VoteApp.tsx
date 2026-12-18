@@ -44,7 +44,7 @@ export default function VoteApp() {
         </div>
         <UserChip user={user} />
       </header>
-      {!isHost && (
+      {ev.guestView && (
         <div className="mb-3">
           <Link href="/lucky/gacha" className="btn btn-pop btn-pop-cream"><i className="bi bi-house-heart-fill me-1" />กลับหน้าแรก (ตู้กาชา)</Link>
         </div>

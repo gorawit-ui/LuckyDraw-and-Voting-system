@@ -12,8 +12,8 @@ const Item = ({ l }: { l: ZoneLink }) => (
 
 export default function SiteNavbar() {
   const path = usePathname();
-  // พนักงานทั่วไปเห็นเฉพาะเมนูที่ใช้จริง (มือถือผู้ร่วมงาน) · จอเวที + หลังบ้านเห็นเฉพาะ host
-  const { isHost } = useEvent();
+  // เข้ามาจากสแกน QR = มุมมองพนักงาน (เมนูมือถือเท่านั้น) · เข้าด้วยลิงก์เว็บ หรือใส่ PIN host แล้ว = เห็นครบ
+  const { showAll: isHost } = useEvent();
   const groups = isHost ? (['guest', 'stage'] as const) : (['guest'] as const);
   return (
     <nav className="navbar navbar-expand-lg navbar-pop sticky-top" data-bs-theme="dark">

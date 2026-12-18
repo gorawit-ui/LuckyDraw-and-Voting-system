@@ -12,6 +12,8 @@ import type { EventState } from './types';
 
 export const meSession = createSessionValue<{ eventId: string; attendeeId: string }>('pc_me');
 export const hostSession = createSessionValue<{ eventId: string; pin: string }>('pc_host');
+/** เครื่องที่เข้ามาจากการสแกน QR (?from=qr) = มุมมองพนักงาน · เข้าด้วยลิงก์เว็บตรงๆ = มุมมองทีมหลังบ้าน (เห็นทุกอย่าง) */
+export const guestSession = createSessionValue<boolean>('pc_guest');
 export const eventStore = createRemoteStore<EventState>('event', { ctx: () => ({ host: hostSession.get() }) });
 
 export function useEvent() {
@@ -19,10 +21,14 @@ export function useEvent() {
   const conn = eventStore.useConn();
   const me = meSession.use();
   const host = hostSession.use();
+  const guest = guestSession.use() === true;
   const attendee = state && me && me.eventId === state.id ? state.attendees.find((a) => a.id === me.attendeeId) ?? null : null;
   const isHost = !!state && !!host && host.eventId === state.id;
+  /** เห็นเมนูครบ (จอเวที/หลังบ้าน/วงล้อ) = ใส่ PIN แล้ว หรือไม่ได้เข้ามาจาก QR */
+  const showAll = isHost || !guest;
+  const guestView = guest && !isHost;
   return {
-    ready: !!state, state, conn, attendee, isHost,
+    ready: !!state, state, conn, attendee, isHost, showAll, guestView,
     hostPin: isHost ? host!.pin : null,
     /** เคยลงทะเบียนในเครื่องนี้ แต่ host ลบออก/เริ่มงานใหม่แล้ว */
     removed: !!(state && me && me.eventId === state.id && !attendee),
@@ -33,7 +39,7 @@ const call = (action: string, ...args: unknown[]) => eventStore.call(action, ...
 /** คำสั่ง host: ได้ PIN ใหม่ → จำไว้ · PIN ผิด/งานเปลี่ยน → ล้าง ให้ใส่ใหม่ */
 export const withHost = async (p: Promise<Out>): Promise<Result> => {
   const r = await p;
-  if (r.ok && r.data?.eventId && r.data.pin) hostSession.set({ eventId: r.data.eventId, pin: r.data.pin });
+  if (r.ok && r.data?.eventId && r.data.pin) { hostSession.set({ eventId: r.data.eventId, pin: r.data.pin }); guestSession.set(null); }
   if (!r.ok && /เฉพาะ host/.test(r.error)) hostSession.set(null);
   return r;
 };

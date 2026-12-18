@@ -13,7 +13,7 @@ const RECENT = 12;
 export default function CheckInStage() {
   const { ready, state } = useEvent();
   if (!ready || !state) return <main className="stage-root stage-lucky" />;
-  const url = absUrl('/checkin');
+  const url = absUrl('/checkin?from=qr');
   const recent = [...state.attendees].sort((a, b) => b.at - a.at).slice(0, RECENT);
   return (
     <main className="stage-root stage-lucky">

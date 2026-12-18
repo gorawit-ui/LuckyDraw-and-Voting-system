@@ -5,7 +5,7 @@ import type { ZoneLink } from '@/lib/site';
 
 /** ทางลัดใต้ซองเกม — พนักงานทั่วไปเห็นเฉพาะหน้ามือถือ (จอเวที/หลังบ้านเฉพาะ host) */
 export default function ZoneChips({ links }: { links: ZoneLink[] }) {
-  const { isHost } = useEvent();
+  const { showAll: isHost } = useEvent();
   return (
     <div className="d-flex flex-wrap gap-2 mt-3">
       {links.filter((l) => isHost || l.group === 'guest').map((l) => (

@@ -5,7 +5,7 @@ import { zones } from '@/lib/site';
 
 /** การ์ดเกมในหน้า Lucky Zone — วงล้อเป็นของ host (ถือ iPad) พนักงานทั่วไปเห็นเฉพาะตู้กาชาปอง */
 export default function LuckyCards() {
-  const { isHost } = useEvent();
+  const { showAll: isHost } = useEvent();
   const z = zones.find((x) => x.key === 'lucky')!;
   return (
     <div className="row g-4 justify-content-center">

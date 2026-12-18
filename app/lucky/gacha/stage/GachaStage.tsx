@@ -56,7 +56,7 @@ export default function GachaStage() {
               <div className="stage-names">{chips.map((n) => <span key={n}>{n}</span>)}</div>
             </div>
             <div className="col-lg-4 text-center">
-              <QrCode text={absUrl('/lucky/gacha')} size={260} className="mx-auto" />
+              <QrCode text={absUrl('/lucky/gacha?from=qr')} size={260} className="mx-auto" />
               <p className="stage-sub mt-2 mb-0">หยิบการ์ด → สแกน → หาชื่อ → ใส่ Lucky Number</p>
             </div>
           </section>

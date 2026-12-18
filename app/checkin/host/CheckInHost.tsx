@@ -32,7 +32,7 @@ function Inner() {
   const run: Run = async (p) => { const r = await p; show(r.ok ? r.msg ?? '' : r.error); return r; };
   const walkers = useWalkers();
   if (!state) return null;
-  const url = absUrl('/checkin');
+  const url = absUrl('/checkin?from=qr');
   const people = [...state.attendees].sort((a, b) => a.lucky - b.lucky);
   return (
     <main className="container-xxl py-3 py-md-4">
@@ -231,7 +231,7 @@ function ManagePerson({ event, id, onClose, run, contestant }: { event: EventSta
             <button type="button" className="btn btn-pop btn-lg" onClick={() => void makeCode()}><i className="bi bi-qr-code me-1" />{move ? 'รหัสหมดอายุ · สร้างใหม่' : 'สร้าง QR ย้ายเครื่อง'}</button>
           ) : (
             <>
-              <QrCode text={absUrl(`/checkin?move=${move.code}`)} size={200} className="mx-auto" />
+              <QrCode text={absUrl(`/checkin?move=${move.code}&from=qr`)} size={200} className="mx-auto" />
               <div className="move-code mt-2" aria-label="รหัสย้ายเครื่อง">{move.code}</div>
               <p className="small mb-0">สแกนไม่ได้? เปิด <b>{absUrl('/checkin')}</b> แล้วกด &quot;มีรหัสย้ายเครื่อง&quot; · ใช้ได้ครั้งเดียว · เหลือ {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</p>
             </>

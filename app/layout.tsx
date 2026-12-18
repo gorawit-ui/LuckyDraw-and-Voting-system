@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { Anuphan, Kanit, Press_Start_2P } from 'next/font/google';
 import 'bootstrap-icons/font/bootstrap-icons.css';
 import '@/styles/globals.scss';
+import GuestMark from '@/components/GuestMark';
 import SiteNavbar from '@/components/SiteNavbar';
 import BootstrapClient from '@/components/BootstrapClient';
 import { site } from '@/lib/site';
@@ -31,6 +32,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="th" className={`${display.variable} ${body.variable} ${pixel.variable}`}>
       <body>
+        <GuestMark />
         <SiteNavbar />
         {children}
         <BootstrapClient />

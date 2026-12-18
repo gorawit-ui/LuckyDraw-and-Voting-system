@@ -57,7 +57,7 @@ function Setup({ room, run }: { room: Room; run: Run }) {
   const [ask, setAsk] = useState(false);
   const [busy, setBusy] = useState(false);
   const open = room.status === 'open';
-  const joinUrl = absUrl('/checkin');
+  const joinUrl = absUrl('/checkin?from=qr');
   const members = [...room.members].sort((a, b) => a.lucky - b.lucky);
   const doDraw = async () => { setBusy(true); const r = await run(gachaApi.draw()); setBusy(false); setAsk(false); if (r.ok) setTimeout(() => void gachaApi.sendSheet().then((x) => { if (!x.ok) void run(x); }), 300); };
   return (

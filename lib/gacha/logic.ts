@@ -49,6 +49,6 @@ export function resultRows(room: Room): [Member, Member][] {
 }
 
 /** ลิงก์สั้นสำหรับ QR บนจอเวที — หน้าตรวจผลดึงรายชื่อจากห้อง */
-export const verifyRoomUrl = (origin: string, roomId: string) => `${origin}/lucky/verify?room=${encodeURIComponent(roomId)}`;
+export const verifyRoomUrl = (origin: string, roomId: string) => `${origin}/lucky/verify?room=${encodeURIComponent(roomId)}&from=qr`;
 /** ลิงก์แบบมีข้อมูลครบในตัว (ใช้ได้แม้ไม่มีห้องในระบบแล้ว) — สำหรับแชร์ใน Slack/อีเมล */
 export const verifyUrl = (origin: string, labels: string[]) => `${origin}/lucky/verify?${new URLSearchParams({ n: labels.join('\n') }).toString()}`;
